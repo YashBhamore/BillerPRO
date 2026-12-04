@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Plus, Pencil, X, Users, IndianRupee, Percent
 import { motion, AnimatePresence } from 'motion/react';
 import { useApp, localMonthStr } from '../store';
 import { CircularProgress } from './CircularProgress';
+import { RateChangeOption } from './RateChangeOption';
 import { toast } from 'sonner';
 
 function formatFull(val: number) {
@@ -21,7 +22,7 @@ export function HomeDashboard() {
   const {
     state, getVendor, getBillsForMonth, getEarningsForMonth,
     getTotalBillsForMonth, setSelectedMonth, addVendor, updateVendor,
-    setActiveTab, logout,
+    setActiveTab, logout, cutFor,
   } = useApp();
 
   const [year, month] = state.selectedMonth.split('-').map(Number);
@@ -49,19 +50,20 @@ export function HomeDashboard() {
   const [editingVendor, setEditingVendor] = useState<string | null>(null);
   const [vendorName, setVendorName] = useState('');
   const [vendorCut, setVendorCut] = useState('');
+  const [applyExisting, setApplyExisting] = useState(false);
 
-  const openAddVendor = () => { setEditingVendor(null); setVendorName(''); setVendorCut(''); setShowVendorSheet(true); };
+  const openAddVendor = () => { setEditingVendor(null); setVendorName(''); setVendorCut(''); setApplyExisting(false); setShowVendorSheet(true); };
   const openEditVendor = (id: string) => {
     const v = state.vendors.find(v => v.id === id);
     if (!v) return;
-    setEditingVendor(id); setVendorName(v.name); setVendorCut(String(v.cutPercent)); setShowVendorSheet(true);
+    setEditingVendor(id); setVendorName(v.name); setVendorCut(String(v.cutPercent)); setApplyExisting(false); setShowVendorSheet(true);
   };
   const saveVendor = () => {
     if (!vendorName || !vendorCut) { toast.error('Fill all fields'); return; }
     const cut = parseFloat(vendorCut);
     if (isNaN(cut) || cut <= 0 || cut > 100) { toast.error('Cut % must be between 1 and 100'); return; }
-    if (editingVendor) { updateVendor(editingVendor, vendorName, cut); toast.success('Vendor updated'); }
-    else { addVendor(vendorName, cut); toast.success('Vendor added'); }
+    if (editingVendor) { updateVendor(editingVendor, vendorName.trim(), cut, undefined, applyExisting); toast.success('Vendor updated'); }
+    else { addVendor(vendorName.trim(), cut); toast.success('Vendor added'); }
     setShowVendorSheet(false);
   };
 
@@ -72,11 +74,11 @@ export function HomeDashboard() {
       if (!v) return;
       if (!map[b.vendorId]) map[b.vendorId] = { total: 0, cut: 0, count: 0 };
       map[b.vendorId].total += b.amount;
-      map[b.vendorId].cut += b.amount * v.cutPercent / 100;
+      map[b.vendorId].cut += cutFor(b);
       map[b.vendorId].count++;
     });
     return map;
-  }, [monthBills, getVendor]);
+  }, [monthBills, getVendor, cutFor]);
 
   // A zero dashboard is ambiguous: it can mean "nothing this month" or "your
   // bills are filed under a different month and you are looking at the wrong
@@ -322,6 +324,7 @@ export function HomeDashboard() {
                       <span className="absolute right-4 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" style={{ fontSize: 15 }}>%</span>
                     </div>
                   </div>
+                  <RateChangeOption vendorId={editingVendor} newRate={vendorCut} checked={applyExisting} onChange={setApplyExisting} />
                 </div>
                 <motion.button
                   whileTap={{ scale: 0.98 }}

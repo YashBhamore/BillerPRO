@@ -1,6 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useApp } from '../store';
+import { pinLockMs } from '../persistence';
+
+const FAILS_KEY = 'billerpro_pin_fails';
+const LOCK_KEY = 'billerpro_pin_lock_until';
+const readNum = (k: string) => { try { return Number(localStorage.getItem(k)) || 0; } catch { return 0; } };
+const writeKey = (k: string, v: string | null) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* blocked */ } };
+const mmss = (ms: number) => { const t = Math.ceil(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 import { toast } from 'sonner';
 import { ChevronLeft, Fingerprint, FolderOpen } from 'lucide-react';
 
@@ -15,6 +22,14 @@ export function LoginPage() {
   const [name, setName] = useState('');
   const [business, setBusiness] = useState('');
   const [shake, setShake] = useState(false);
+  const [lockUntil, setLockUntil] = useState(() => readNum(LOCK_KEY));
+  const [now, setNow] = useState(() => Date.now());
+  const locked = lockUntil > now;
+  useEffect(() => {
+    if (!locked) return;
+    const t = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(t);
+  }, [locked]);
 
   const savedPin = localStorage.getItem('billerpro_pin');
   const savedName = localStorage.getItem('billerpro_username') || '';
@@ -26,11 +41,23 @@ export function LoginPage() {
   useEffect(() => {
     if (view === 'pin-login' && pin.length === 4) {
       if (pin === savedPin) {
-        setTimeout(() => login('user', 'pin'), 300);
+        writeKey(FAILS_KEY, null); writeKey(LOCK_KEY, null);
+        setTimeout(() => login(), 300);
       } else {
         setShake(true);
         setTimeout(() => { setShake(false); setPin(''); }, 600);
-        toast.error('Wrong PIN, try again');
+        const fails = readNum(FAILS_KEY) + 1;
+        writeKey(FAILS_KEY, String(fails));
+        const ms = pinLockMs(fails);
+        if (ms) {
+          const until = Date.now() + ms;
+          writeKey(LOCK_KEY, String(until));
+          setLockUntil(until); setNow(Date.now());
+          toast.error(`Too many wrong PINs. Try again in ${mmss(ms)}.`);
+        } else {
+          const left = 5 - fails;
+          toast.error(`Wrong PIN — ${left} ${left === 1 ? 'try' : 'tries'} left before a short lock`);
+        }
       }
     }
   }, [pin, view]);
@@ -43,7 +70,7 @@ export function LoginPage() {
         localStorage.setItem('billerpro_pin', pin);
         localStorage.setItem('billerpro_username', name);
         setUserProfile({ name, businessName: business || name + "'s Business", email: '' });
-        setTimeout(() => { login('user', 'pin'); toast.success('Welcome, ' + name.split(' ')[0] + '! 🎉'); }, 300);
+        setTimeout(() => { login(); toast.success('Welcome, ' + name.split(' ')[0] + '! 🎉'); }, 300);
       } else {
         setShake(true);
         setTimeout(() => { setShake(false); setConfirmPin(''); }, 600);
@@ -86,6 +113,7 @@ export function LoginPage() {
   const activePin = isConfirmStep ? confirmPin : pin;
 
   const handleDigit = (d: string) => {
+    if (view === 'pin-login' && locked) return;
     if (activePin.length >= 4) return;
     isConfirmStep ? setConfirmPin(c => c + d) : setPin(p => p + d);
   };
@@ -341,6 +369,11 @@ export function LoginPage() {
               </motion.p>
 
               <PinDots value={pin} shaking={shake} />
+              {locked && (
+                <p role="status" style={{ textAlign: 'center', fontSize: 14, fontWeight: 600, color: '#C45C4A', margin: '-12px 0 8px' }}>
+                  Locked — try again in {mmss(lockUntil - now)}
+                </p>
+              )}
             </div>
 
             {/* Keypad centered with fixed space */}

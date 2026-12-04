@@ -9,15 +9,8 @@
 //   node src/app/monthView.test.mjs
 import assert from 'node:assert/strict';
 
-// mirrors store.tsx
-function localDateStr(dateStr) {
-  if (typeof dateStr !== 'string') return '';
-  if (/^\d{4}-\d{2}-\d{2}/.test(dateStr)) return dateStr.slice(0, 10);
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-const localMonthStr = (s) => localDateStr(s).slice(0, 7);
+// date keys from the real ledger.ts
+import { localMonthStr } from './ledger.ts';
 const billsForMonth = (bills, month) => bills.filter(b => localMonthStr(b.date) === month);
 
 // mirrors saveBill: the view follows the bill that was just saved

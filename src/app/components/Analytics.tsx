@@ -1,7 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import { useApp, localDateStr, localMonthStr } from '../store';
+import { MONTH_ABBR, vendorNameFor, daysInMonth } from '../ledger';
+import { ExportSheet } from './ExportSheet';
 import { motion, AnimatePresence } from 'motion/react';
-import { TrendingUp, Trophy, Calendar, Receipt, Filter, X } from 'lucide-react';
+import { TrendingUp, Trophy, Calendar, Receipt, Filter, X, Share2 } from 'lucide-react';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer,
   PieChart, Pie, Cell, AreaChart, Area,
@@ -17,7 +19,7 @@ function formatCurrency(val: number) {
 const periods = ['This Month', '3 Months', '6 Months', 'Year'];
 
 export function Analytics() {
-  const { state, getVendor } = useApp();
+  const { state, getVendor, cutFor } = useApp();
   const [period, setPeriod] = useState('6 Months');
 
   // ── Filter state ─────────────────────────────────────────────────────────
@@ -27,6 +29,7 @@ export function Analytics() {
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
   const [filtersActive, setFiltersActive] = useState(false);
+  const [showExport, setShowExport] = useState(false);
 
   // ── Date range computed inside useMemo so it always uses fresh state ───────
   // Bug fix: getRangeDates was a plain function — rangeFrom/rangeTo could be
@@ -76,44 +79,41 @@ export function Analytics() {
       const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
       const monthBills = state.bills.filter(b => localMonthStr(b.date) === key);
       const totalBills = monthBills.reduce((s, b) => s + b.amount, 0);
-      const earnings = monthBills.reduce((s, b) => {
-        const v = state.vendors.find(v => v.id === b.vendorId);
-        return s + (v ? b.amount * v.cutPercent / 100 : 0);
-      }, 0);
+      const earnings = monthBills.reduce((s, b) => s + cutFor(b), 0);
       months.push({ month: d.toLocaleString('en', { month: 'short' }), totalBills: Math.round(totalBills), earnings: Math.round(earnings) });
     }
     return months;
-  }, [state.bills, state.vendors, period]);
+  }, [state.bills, cutFor, period]);
 
   const vendorPieData = useMemo(() => {
     const map: Record<string, number> = {};
+    const names: Record<string, string> = {};
     filteredBills.forEach(b => {
-      const v = getVendor(b.vendorId);
-      if (!v) return;
-      map[b.vendorId] = (map[b.vendorId] || 0) + b.amount * v.cutPercent / 100;
+      map[b.vendorId] = (map[b.vendorId] || 0) + cutFor(b);
+      names[b.vendorId] = vendorNameFor(b, state.vendors);
     });
     return Object.entries(map).map(([vid, amount]) => {
       const v = getVendor(vid);
-      return { name: v?.name || '', value: Math.round(amount), color: v?.color || '#ccc' };
+      return { name: names[vid], value: amount, color: v?.color || '#9B7E6B' };
     });
-  }, [filteredBills, getVendor]);
+  }, [filteredBills, getVendor, cutFor, state.vendors]);
 
   const totalPieEarnings = vendorPieData.reduce((s, d) => s + d.value, 0);
 
   const vendorComparison = useMemo(() => {
     const map: Record<string, { total: number; cut: number }> = {};
+    const names: Record<string, string> = {};
     filteredBills.forEach(b => {
-      const v = getVendor(b.vendorId);
-      if (!v) return;
       if (!map[b.vendorId]) map[b.vendorId] = { total: 0, cut: 0 };
       map[b.vendorId].total += b.amount;
-      map[b.vendorId].cut += b.amount * v.cutPercent / 100;
+      map[b.vendorId].cut += cutFor(b);
+      names[b.vendorId] = vendorNameFor(b, state.vendors);
     });
     return Object.entries(map).map(([vid, data]) => {
       const v = getVendor(vid);
-      return { name: v?.name || '', total: Math.round(data.total), cut: Math.round(data.cut), color: v?.color || '#ccc', cutPercent: v?.cutPercent || 0 };
+      return { name: names[vid], total: Math.round(data.total), cut: data.cut, color: v?.color || '#9B7E6B', cutPercent: v?.cutPercent || 0 };
     }).sort((a, b) => b.total - a.total);
-  }, [filteredBills, getVendor]);
+  }, [filteredBills, getVendor, cutFor, state.vendors]);
 
   const dailyTrend = useMemo(() => {
     const days: Record<number, number> = {};
@@ -130,28 +130,25 @@ export function Analytics() {
     const monthEarnings: Record<string, number> = {};
     state.bills.forEach(b => {
       const key = localMonthStr(b.date);
-      const v = getVendor(b.vendorId);
-      if (!v) return;
-      monthEarnings[key] = (monthEarnings[key] || 0) + b.amount * v.cutPercent / 100;
+      if (!key) return;
+      monthEarnings[key] = (monthEarnings[key] || 0) + cutFor(b);
     });
     const bestMonth = Object.entries(monthEarnings).sort((a, b) => b[1] - a[1])[0];
     const vendorTotals: Record<string, number> = {};
     state.bills.forEach(b => {
-      const v = getVendor(b.vendorId);
-      if (!v) return;
-      vendorTotals[b.vendorId] = (vendorTotals[b.vendorId] || 0) + b.amount * v.cutPercent / 100;
+      vendorTotals[b.vendorId] = (vendorTotals[b.vendorId] || 0) + cutFor(b);
     });
     const topVendor = Object.entries(vendorTotals).sort((a, b) => b[1] - a[1])[0];
     const avgMonthly = Object.values(monthEarnings).length > 0
       ? Object.values(monthEarnings).reduce((a, b) => a + b, 0) / Object.values(monthEarnings).length : 0;
     return {
-      topVendor: topVendor ? getVendor(topVendor[0])?.name || '' : '-',
-      bestMonth: bestMonth ? `${new Date(bestMonth[0] + '-01').toLocaleString('en', { month: 'short', year: 'numeric' })}` : '-',
+      topVendor: topVendor ? vendorNameFor(state.bills.find(b => b.vendorId === topVendor[0])!, state.vendors) : '-',
+      bestMonth: bestMonth ? `${MONTH_ABBR[Number(bestMonth[0].slice(5, 7)) - 1]} ${bestMonth[0].slice(0, 4)}` : '-',
       bestMonthAmt: bestMonth ? formatCurrency(Math.round(bestMonth[1])) : '-',
       totalBills: state.bills.length,
       avgMonthly: formatCurrency(Math.round(avgMonthly)),
     };
-  }, [state.bills, getVendor]);
+  }, [state.bills, state.vendors, cutFor]);
 
   const customTooltipStyle = {
     backgroundColor: 'var(--text-primary, #1A1816)',
@@ -178,6 +175,10 @@ export function Analytics() {
               <X style={{ width: 11, height: 11 }} /> Clear
             </button>
           )}
+          <button onClick={() => setShowExport(true)} disabled={filteredBills.length === 0} aria-label="Export these bills"
+            style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, fontWeight: 600, padding: '7px 12px', borderRadius: 10, border: 'none', cursor: filteredBills.length ? 'pointer' : 'not-allowed', background: '#EEF5F0', color: filteredBills.length ? '#5C9A6F' : '#ADA79F' }}>
+            <Share2 style={{ width: 14, height: 14 }} /> Export
+          </button>
           <button onClick={() => setShowFilter(true)}
             style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 13, fontWeight: 600, padding: '7px 12px', borderRadius: 10, border: 'none', cursor: 'pointer', background: filtersActive ? '#FDF5F0' : 'var(--bg-secondary, #F5F0EB)', color: filtersActive ? '#D97757' : 'var(--text-secondary, #6B6560)' }}>
             <Filter style={{ width: 14, height: 14 }} /> Filter{filtersActive ? ' ●' : ''}
@@ -466,6 +467,16 @@ export function Analytics() {
           </>
         )}
       </AnimatePresence>
+      {/* Export exactly what is on screen: same vendor, same dates */}
+      {(() => {
+        const [y, m] = state.selectedMonth.split('-').map(Number);
+        const from = filtersActive ? rangeFrom : `${state.selectedMonth}-01`;
+        const to = filtersActive ? rangeTo : `${state.selectedMonth}-${String(daysInMonth(y, m)).padStart(2, '0')}`;
+        return (
+          <ExportSheet open={showExport} onClose={() => setShowExport(false)}
+            initialVendorId={filtersActive ? filterVendor : 'all'} initialPreset="custom" initialFrom={from} initialTo={to} />
+        );
+      })()}
     </div>
   );
 }

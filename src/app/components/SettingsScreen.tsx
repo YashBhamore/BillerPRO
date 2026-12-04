@@ -7,10 +7,9 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { toast } from 'sonner';
-import {
-  exportToXLSX, exportMonthToXLSX, localMonthStr, exportBackupJSON, parseBackupJSON,
-  buildVendorStatement, shareOrDownload, monthLabelFor,
-} from '../store';
+import { exportBackupJSON, parseBackupJSON } from '../store';
+import { ExportSheet } from './ExportSheet';
+import { RateChangeOption } from './RateChangeOption';
 
 function formatCurrency(val: number) {
   return '₹' + val.toLocaleString('en-IN');
@@ -36,48 +35,17 @@ export function SettingsScreen() {
   } = useApp();
 
   const restoreInputRef = React.useRef<HTMLInputElement>(null);
-  const [showVendorExport, setShowVendorExport] = useState(false);
-
-  // What each vendor is owed for the month currently in view — so the payout
-  // figure is visible before anything is generated.
-  const monthLabel = monthLabelFor(state.selectedMonth);
-  const vendorPayouts = React.useMemo(() => {
-    const monthBills = state.bills.filter(b => localMonthStr(b.date) === state.selectedMonth);
-    return state.vendors.map(v => {
-      const vb = monthBills.filter(b => b.vendorId === v.id);
-      return {
-        vendor: v,
-        count: vb.length,
-        total: vb.reduce((s, b) => s + b.amount, 0),
-        cut: vb.reduce((s, b) => s + Math.round(b.amount * v.cutPercent / 100), 0),
-      };
-    });
-  }, [state.bills, state.vendors, state.selectedMonth]);
-
-  // Kept synchronous up to the share() call: Android drops the user gesture if
-  // anything is awaited first, and then the share sheet silently never opens.
-  function sendVendorStatement(vendorId: string) {
-    const stmt = buildVendorStatement(state.bills, state.vendors, vendorId, state.selectedMonth);
-    if (!stmt) { toast.error('No bills for that vendor this month'); return; }
-    setShowVendorExport(false);
-    shareOrDownload(
-      stmt.file,
-      `${stmt.vendorName} — ${monthLabel}: ${stmt.billCount} bills, commission ₹${stmt.cutTotal.toLocaleString('en-IN')}`,
-    ).then(result => {
-      if (result === 'cancelled') return;
-      toast.success(
-        result === 'shared'
-          ? `Sent ${stmt.vendorName}'s statement`
-          : `Downloaded ${stmt.fileName}`,
-      );
-    }).catch(() => toast.error('Could not export that statement'));
-  }
+  const [showExport, setShowExport] = useState(false);
+  const [profileName, setProfileName] = useState(state.user.name || '');
+  const [profileBiz, setProfileBiz] = useState(state.user.businessName || '');
+  const profileDirty = profileName.trim() !== (state.user.name || '') || profileBiz.trim() !== (state.user.businessName || '');
 
   // ── Vendor sheet (add/edit) ──────────────────────────────────────────────
   const [showVendorSheet, setShowVendorSheet] = useState(false);
   const [editingVendor, setEditingVendor] = useState<string | null>(null);
   const [vendorName, setVendorName] = useState('');
   const [vendorCut, setVendorCut] = useState('');
+  const [applyExisting, setApplyExisting] = useState(false);
 
   // ── Vendor manage mode (select + delete) ────────────────────────────────
   const [manageMode, setManageMode] = useState(false);
@@ -112,7 +80,7 @@ export function SettingsScreen() {
 
   // ── Vendor add/edit ──────────────────────────────────────────────────────
   function openAddVendor() {
-    setEditingVendor(null); setVendorName(''); setVendorCut('');
+    setEditingVendor(null); setVendorName(''); setVendorCut(''); setApplyExisting(false);
     setShowVendorSheet(true);
   }
 
@@ -120,6 +88,7 @@ export function SettingsScreen() {
     setEditingVendor(v.id);
     setVendorName(v.name);
     setVendorCut(String(v.cutPercent));
+    setApplyExisting(false);
     setShowVendorSheet(true);
   }
 
@@ -128,7 +97,7 @@ export function SettingsScreen() {
     const cut = parseFloat(vendorCut);
     if (isNaN(cut) || cut <= 0 || cut > 100) { toast.error('Cut % must be 1–100'); return; }
     if (editingVendor) {
-      updateVendor(editingVendor, vendorName.trim(), cut);
+      updateVendor(editingVendor, vendorName.trim(), cut, undefined, applyExisting);
       toast.success('Vendor updated!');
     } else {
       addVendor(vendorName.trim(), cut);
@@ -230,6 +199,28 @@ export function SettingsScreen() {
                 : <><RefreshCw style={{ width: 14, height: 14 }} /> Load latest from Drive</>}
             </button>
           </div>
+        )}
+      </div>
+
+      {/* ── PROFILE (printed on statements) ─────────────────────────────── */}
+      <div style={{ borderRadius: 18, padding: '18px 16px', marginBottom: 16, background: 'var(--bg-card)', boxShadow: '0 1px 3px rgba(26,24,22,0.08)' }}>
+        <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.06em', margin: '0 0 4px' }}>YOUR DETAILS</p>
+        <p style={{ fontSize: 12, color: '#ADA79F', margin: '0 0 12px' }}>Shown as "Prepared by" on statements you send to vendors</p>
+        {[
+          { label: 'Your name', value: profileName, set: setProfileName, ph: 'e.g. Ramesh Mehta' },
+          { label: 'Business name', value: profileBiz, set: setProfileBiz, ph: 'e.g. Mehta Trading Co.' },
+        ].map(f => (
+          <label key={f.label} style={{ display: 'block', marginBottom: 10 }}>
+            <span style={{ display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 4 }}>{f.label}</span>
+            <input value={f.value} placeholder={f.ph} maxLength={80} onChange={e => f.set(e.target.value)}
+              style={{ width: '100%', padding: '11px 13px', borderRadius: 11, fontSize: 16, boxSizing: 'border-box', background: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'var(--text-primary)', outline: 'none' }} />
+          </label>
+        ))}
+        {profileDirty && (
+          <button onClick={() => { setUserProfile({ name: profileName.trim(), businessName: profileBiz.trim() }); toast.success('Details saved'); }}
+            style={{ width: '100%', padding: '11px 0', borderRadius: 12, border: 'none', cursor: 'pointer', background: '#D97757', color: '#fff', fontSize: 14, fontWeight: 600 }}>
+            Save details
+          </button>
         )}
       </div>
 
@@ -386,32 +377,22 @@ export function SettingsScreen() {
             if (!file) return;
             try {
               const data = parseBackupJSON(await file.text());
-              const { added, skipped } = restoreBackup(data);
+              const { added, skipped, rejected } = restoreBackup(data);
               toast.success(
                 added > 0
                   ? `Restored ${added} bill${added > 1 ? 's' : ''}${skipped ? ` · ${skipped} already here` : ''}`
                   : 'Everything in that backup was already saved',
               );
+              if (rejected) toast.warning(`${rejected} damaged record${rejected > 1 ? 's' : ''} in that file ${rejected > 1 ? 'were' : 'was'} skipped`);
             } catch (err: any) {
               toast.error(err?.message || 'Could not read that backup file');
             }
           }}
         />
         {[
-          { label: 'Export this month', sub: 'Excel file — share with vendors', action: () => {
-            const mb = state.bills.filter(b => localMonthStr(b.date) === state.selectedMonth);
-            if (!mb.length) { toast.error('No bills this month'); return; }
-            exportMonthToXLSX(state.bills, state.vendors, state.selectedMonth);
-            toast.success(`Exporting ${mb.length} bills to Excel…`);
-          }},
-          { label: 'Export all data', sub: 'All bills across all months', action: () => {
+          { label: 'Create statement', sub: 'By vendor and period — share on WhatsApp', action: () => {
             if (!state.bills.length) { toast.error('No bills yet'); return; }
-            exportToXLSX(state.bills, state.vendors);
-            toast.success(`Exporting ${state.bills.length} bills to Excel…`);
-          }},
-          { label: 'Send a vendor their statement', sub: `Pick one vendor — ${monthLabel}`, action: () => {
-            if (!state.vendors.length) { toast.error('Add a vendor first'); return; }
-            setShowVendorExport(true);
+            setShowExport(true);
           }},
           { label: 'Download backup file', sub: 'Save this to restore your data later', action: () => {
             if (!state.bills.length && !state.vendors.length) { toast.error('Nothing to back up yet'); return; }
@@ -513,85 +494,7 @@ export function SettingsScreen() {
         )}
       </AnimatePresence>
 
-      {/* ── SEND VENDOR STATEMENT SHEET ───────────────────────────────────── */}
-      <AnimatePresence>
-        {showVendorExport && (
-          <>
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-              onClick={() => setShowVendorExport(false)}
-              style={{ position: 'fixed', inset: 0, background: 'rgba(26,24,22,0.4)', backdropFilter: 'blur(2px)', zIndex: 100 }} />
-            <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 101, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
-              <motion.div initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
-                transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-                style={{
-                  width: '100%', maxWidth: 430, borderRadius: '22px 22px 0 0',
-                  background: 'var(--bg-card)', boxShadow: '0 -8px 30px rgba(26,24,22,0.12)',
-                  padding: '20px 24px 48px',
-                  paddingBottom: 'max(88px, calc(80px + env(safe-area-inset-bottom)))',
-                  pointerEvents: 'all', overflowY: 'auto', maxHeight: '85vh',
-                }}>
-                <div style={{ width: 40, height: 4, borderRadius: 9999, background: 'var(--border)', margin: '0 auto 18px' }} />
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
-                  <h3 style={{ fontSize: 19, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>Vendor Statement</h3>
-                  <button onClick={() => setShowVendorExport(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4 }}>
-                    <X style={{ width: 19, height: 19, color: 'var(--text-muted)' }} />
-                  </button>
-                </div>
-                <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '0 0 16px' }}>
-                  {monthLabel} · tap a vendor to send them their sheet
-                </p>
-
-                {vendorPayouts.every(v => v.count === 0) ? (
-                  <p style={{ fontSize: 14, color: '#C45C4A', textAlign: 'center', padding: '20px 0', margin: 0 }}>
-                    No bills in {monthLabel}. Change the month on the Home screen first.
-                  </p>
-                ) : vendorPayouts.map(({ vendor, count, total, cut }) => (
-                  <button
-                    key={vendor.id}
-                    disabled={count === 0}
-                    onClick={() => sendVendorStatement(vendor.id)}
-                    style={{
-                      width: '100%', display: 'flex', alignItems: 'center', gap: 12,
-                      padding: '12px 12px', marginBottom: 8, borderRadius: 13,
-                      background: count === 0 ? 'transparent' : 'var(--bg-secondary)',
-                      border: '1px solid ' + (count === 0 ? 'var(--border)' : 'transparent'),
-                      cursor: count === 0 ? 'not-allowed' : 'pointer',
-                      opacity: count === 0 ? 0.5 : 1, textAlign: 'left',
-                    }}>
-                    <div style={{ width: 38, height: 38, borderRadius: 11, flexShrink: 0, background: vendor.color + '22', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <span style={{ fontSize: 16, fontWeight: 700, color: vendor.color }}>{vendor.name.charAt(0).toUpperCase()}</span>
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <p style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-primary)', margin: '0 0 2px' }}>{vendor.name}</p>
-                      <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: 0 }}>
-                        {count === 0 ? 'No bills this month' : `${count} bill${count > 1 ? 's' : ''} · ${formatCurrency(total)}`}
-                      </p>
-                    </div>
-                    {count > 0 && (
-                      <div style={{ textAlign: 'right', flexShrink: 0 }}>
-                        <p style={{ fontSize: 15, fontWeight: 700, color: '#5C9A6F', margin: 0 }}>{formatCurrency(cut)}</p>
-                        <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: 0 }}>{vendor.cutPercent}% cut</p>
-                      </div>
-                    )}
-                  </button>
-                ))}
-
-                <button
-                  onClick={() => {
-                    const mb = state.bills.filter(b => localMonthStr(b.date) === state.selectedMonth);
-                    if (!mb.length) { toast.error(`No bills in ${monthLabel}`); return; }
-                    exportMonthToXLSX(state.bills, state.vendors, state.selectedMonth);
-                    setShowVendorExport(false);
-                    toast.success(`Exporting all ${mb.length} bills for ${monthLabel}`);
-                  }}
-                  style={{ width: '100%', marginTop: 6, padding: '13px 0', borderRadius: 13, background: 'transparent', border: '1px solid var(--border)', color: 'var(--text-secondary)', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
-                  Or export all vendors together
-                </button>
-              </motion.div>
-            </div>
-          </>
-        )}
-      </AnimatePresence>
+      <ExportSheet open={showExport} onClose={() => setShowExport(false)} />
 
       {/* ── ADD / EDIT VENDOR SHEET ───────────────────────────────────────── */}
       <AnimatePresence>
@@ -645,6 +548,7 @@ export function SettingsScreen() {
                       style={{ width: '100%', padding: '13px 15px', borderRadius: 12, fontSize: 16, background: 'var(--bg-secondary)', border: '1px solid var(--border)', outline: 'none', color: 'var(--text-primary)', boxSizing: 'border-box' }}
                     />
                   </div>
+                  <RateChangeOption vendorId={editingVendor} newRate={vendorCut} checked={applyExisting} onChange={setApplyExisting} />
                   <motion.button whileTap={{ scale: 0.97 }} onClick={saveVendor}
                     style={{ padding: '15px 0', borderRadius: 14, color: '#fff', border: 'none', cursor: 'pointer', background: 'linear-gradient(135deg, #D97757, #C4613C)', fontSize: 16, fontWeight: 700, marginTop: 4 }}>
                     {editingVendor ? 'Save Changes' : 'Add Vendor'}

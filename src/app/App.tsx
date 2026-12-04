@@ -3,6 +3,7 @@ import { AppProvider, useApp } from './store';
 import { Toaster } from 'sonner';
 import { LoginPage } from './components/LoginPage';
 import { Layout } from './components/Layout';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 // Theme colours
 const THEMES = {
@@ -60,6 +61,7 @@ function AppContent() {
 
 export default function App() {
   return (
+    <ErrorBoundary>
     <AppProvider>
       <ThemeApplier />
       <div
@@ -83,7 +85,9 @@ export default function App() {
             transition: 'background 0.3s ease',
           }}
         >
-          <AppContent />
+          <ErrorBoundary>
+            <AppContent />
+          </ErrorBoundary>
         </div>
         <Toaster
           position="top-center"
@@ -98,5 +102,6 @@ export default function App() {
         />
       </div>
     </AppProvider>
+    </ErrorBoundary>
   );
 }

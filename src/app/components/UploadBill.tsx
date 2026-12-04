@@ -5,6 +5,10 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useApp, localMonthStr } from '../store';
+import {
+  matchVendor, parseAmount, toISODate, todayISO, findDuplicate, preCheckDuplicate,
+  billCut, formatBillDate, vendorNameFor, type DuplicateMatch,
+} from '../ledger';
 import { toast } from 'sonner';
 // Vite bundles the worker and hands back a Worker constructor. Using ?worker
 // rather than ?url means we never hand pdf.js a URL to re-fetch: a URL that
@@ -22,28 +26,7 @@ function formatCurrency(val: number) {
   return '₹' + val.toLocaleString('en-IN');
 }
 
-// Today in LOCAL time. (toISOString() is UTC and can be a day off in India.)
-function todayISO(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-}
 
-// The AI is told to return YYYY-MM-DD but occasionally returns DD/MM/YYYY or
-// junk. Anything not coerced here ends up stored unparseable and the bill goes
-// invisible on the dashboard, so normalise before it ever reaches state.
-// Indian invoices are DD/MM/YYYY — note JS would misread that as MM/DD.
-function toISODate(raw: string): string {
-  const s = (raw || '').trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
-  const dmy = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})$/);
-  if (dmy) {
-    const [, d, m, y] = dmy;
-    if (+m >= 1 && +m <= 12 && +d >= 1 && +d <= 31) {
-      return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`;
-    }
-  }
-  return '';
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // STEP 1: LOCAL TEXT EXTRACTION from PDF using PDF.js (no server needed)
@@ -149,33 +132,8 @@ function maskSensitiveData(rawText: string): MaskResult {
 // Quick local bill number extraction — runs BEFORE Claude to catch duplicates
 // Costs $0, uses simple regex on raw text
 // ─────────────────────────────────────────────────────────────────────────────
-function quickExtractBillNumber(rawText: string): string | null {
-  // Cover numeric + alphanumeric invoice numbers (e.g. 5159, INV-5159, FF/2026/001)
-  const patterns = [
-    /Invoice\s*No\.?\s*[:#.\-]?\s*([A-Z0-9][A-Z0-9/\-]{1,24})/i,
-    /Invoice\s*Number\s*[:#.\-]?\s*([A-Z0-9][A-Z0-9/\-]{1,24})/i,
-    /Bill\s*No\.?\s*[:#.\-]?\s*([A-Z0-9][A-Z0-9/\-]{1,24})/i,
-    /Bill\s*Number\s*[:#.\-]?\s*([A-Z0-9][A-Z0-9/\-]{1,24})/i,
-    /Inv\.?\s*No\.?\s*[:#.\-]?\s*([A-Z0-9][A-Z0-9/\-]{1,24})/i,
-    /Receipt\s*No\.?\s*[:#.\-]?\s*([A-Z0-9][A-Z0-9/\-]{1,24})/i,
-    /Voucher\s*No\.?\s*[:#.\-]?\s*([A-Z0-9][A-Z0-9/\-]{1,24})/i,
-    /Tax\s*Invoice\s*No\.?\s*[:#.\-]?\s*([A-Z0-9][A-Z0-9/\-]{1,24})/i,
-    /\bNo\.?\s*[:#]\s*([A-Z0-9][A-Z0-9/\-]{1,24})\b/i,
-  ];
-  for (const pattern of patterns) {
-    const match = rawText.match(pattern);
-    if (match?.[1]) {
-      const num = match[1].trim().replace(/[),.;:]+$/, '');
-      if (num.length >= 2 && num.length <= 25 && /\d/.test(num)) return num;
-    }
-  }
-  return null;
-}
 
 // Normalize bill number for comparison — remove leading zeros, lowercase, trim
-function normalizeBillNo(n: string): string {
-  return n.toLowerCase().replace(/[^a-z0-9]/g, '').replace(/^0+/, '').trim();
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Calls our own Vercel /api/scan proxy — no CORS issue, API key stays on server
@@ -333,19 +291,31 @@ export function UploadBill() {
 
   const selectedVendor = getVendor(extractedVendorId);
   const amount = parseFloat(extractedAmount) || 0;
-  const cut = selectedVendor ? amount * selectedVendor.cutPercent / 100 : 0;
+  const cut = selectedVendor ? billCut({ vendorId: selectedVendor.id, amount } as any, state.vendors) : 0;
+  const [softDup, setSoftDup] = useState<DuplicateMatch | null>(null);
 
-  function matchVendor(hint: string): string {
-    if (!hint || state.vendors.length === 0) return '';
-    const h = hint.toLowerCase().trim();
-    const exact = state.vendors.find(v => v.name.toLowerCase() === h);
-    if (exact) return exact.id;
-    const partial = state.vendors.find(v =>
-      v.name.toLowerCase().includes(h.split(' ')[0]) ||
-      h.includes(v.name.toLowerCase().split(' ')[0])
-    );
-    return partial?.id || state.vendors[0]?.id || '';
+  // One place that turns the AI's answer into form fields, used by both the
+  // normal scan and "Scan anyway". Anything it cannot read is left blank and
+  // flagged, so the person fills it in rather than the app guessing.
+  function applyResult(result: any, fallbackBillNo?: string | null) {
+    const conf = { customerName: 'high', amount: 'high', date: 'high', ...(result?.confidence || {}) } as
+      { customerName: Confidence; amount: Confidence; date: Confidence };
+    const amt = parseAmount(result?.amount);
+    if (amt === null) conf.amount = 'low';
+    let date = toISODate(result?.date);
+    if (!date) conf.date = 'low';                 // blank: must be picked, never silently "today"
+    else if (date > todayISO()) conf.date = 'low'; // a future date is almost always a misread year
+    setExtractedDate(date);
+    setExtractedCustomer(typeof result?.customerName === 'string' ? result.customerName : '');
+    setExtractedAmount(amt === null ? '' : String(amt));
+    setExtractedBillNo((typeof result?.billNumber === 'string' && result.billNumber) || fallbackBillNo || '');
+    setVendorHint(typeof result?.vendorHint === 'string' ? result.vendorHint : '');
+    setConfidence(conf);
+    setExtractedVendorId(matchVendor(result?.vendorHint || '', state.vendors));
+    setSoftDup(null);
+    setStage('review');
   }
+
 
   // ── Main file handler ──────────────────────────────────────────────────────
   async function handleFile(file: File) {
@@ -366,7 +336,6 @@ export function UploadBill() {
 
     try {
       let result: any;
-      let quickBillNoFromPdf: string | null = null;
 
       if (file.type === 'application/pdf') {
         // ── PDF FLOW: local extract → mask → Claude text ──────────────────
@@ -376,21 +345,12 @@ export function UploadBill() {
 
         // ── DUPLICATE CHECK (free — runs before Claude) ───────────────────
         setStageLabel('Checking for duplicate bill...');
-        quickBillNoFromPdf = quickExtractBillNumber(rawText);
-        if (quickBillNoFromPdf) {
-          const normalizedNew = normalizeBillNo(quickBillNoFromPdf);
-          const existing = state.bills.find(b => {
-            if (b.billNumber && normalizeBillNo(b.billNumber) === normalizedNew) return true;
-            const noteBill = b.notes?.match(/Bill\s*#\s*([A-Za-z0-9/\-]+)/i)?.[1];
-            if (noteBill && normalizeBillNo(noteBill) === normalizedNew) return true;
-            return false;
-          });
-          if (existing) {
-            setDuplicateBill({ billNo: quickBillNoFromPdf, existingBill: existing });
-            setPendingFile(file);
-            setStage('duplicate');
-            return; // Stop here — don't call Claude, save the credit
-          }
+        const hit = preCheckDuplicate(rawText, state.bills, state.vendors);
+        if (hit) {
+          setDuplicateBill({ billNo: hit.billNo, existingBill: hit.bill });
+          setPendingFile(file);
+          setStage('duplicate');
+          return; // stop before the paid AI call
         }
 
         setStageLabel('Masking sensitive fields...');
@@ -413,15 +373,7 @@ export function UploadBill() {
         setMaskedFields(imgMf.length > 0 ? imgMf : ['No sensitive fields found']);
       }
 
-      // Set extracted values
-      setExtractedDate(toISODate(result.date) || todayISO());
-      setExtractedCustomer(result.customerName || '');
-      setExtractedAmount(result.amount || '');
-      setExtractedBillNo(result.billNumber || quickBillNoFromPdf || '');
-      setVendorHint(result.vendorHint || '');
-      setConfidence(result.confidence || { customerName: 'high', amount: 'high', date: 'high' });
-      setExtractedVendorId(matchVendor(result.vendorHint || ''));
-      setStage('review');
+      applyResult(result);
 
     } catch (err: any) {
       console.error(err);
@@ -442,18 +394,15 @@ export function UploadBill() {
       return;
     }
 
-    const normalizedBill = extractedBillNo ? normalizeBillNo(extractedBillNo) : '';
-    if (normalizedBill) {
-      const existingBill = state.bills.find(b => {
-        if (b.billNumber && normalizeBillNo(b.billNumber) === normalizedBill) return true;
-        const noteBill = b.notes?.match(/Bill\s*#\s*([A-Za-z0-9/\-]+)/i)?.[1];
-        if (noteBill && normalizeBillNo(noteBill) === normalizedBill) return true;
-        return false;
-      });
-      if (existingBill) {
-        toast.error(`Duplicate bill #${extractedBillNo} already exists`);
-        return;
-      }
+    const match = findDuplicate(
+      { vendorId: extractedVendorId, billNumber: extractedBillNo.trim(), amount, date: extractedDate }, state.bills);
+    if (match?.kind === 'exact') {
+      toast.error(`Bill #${extractedBillNo.trim()} is already saved for this vendor (${formatBillDate(match.bill.date)}, ₹${match.bill.amount.toLocaleString('en-IN')})`);
+      return;
+    }
+    if (match && !(softDup && softDup.bill.id === match.bill.id)) {
+      setSoftDup(match);   // ask once; a second tap on "Save anyway" goes through
+      return;
     }
 
     addBill({
@@ -649,7 +598,7 @@ export function UploadBill() {
               <p style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', margin: '0 0 8px', letterSpacing: '0.05em' }}>EXISTING SAVED BILL</p>
               <p style={{ fontSize: 15, fontWeight: 600, color: 'var(--text-primary)', margin: '0 0 4px' }}>{duplicateBill.existingBill.customerName}</p>
               <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '0 0 4px' }}>
-                ₹{duplicateBill.existingBill.amount.toLocaleString('en-IN')} · {duplicateBill.existingBill.date}
+                ₹{duplicateBill.existingBill.amount.toLocaleString('en-IN')} · {formatBillDate(duplicateBill.existingBill.date)} · {vendorNameFor(duplicateBill.existingBill, state.vendors)}
               </p>
               <p style={{ fontSize: 12, color: '#ADA79F', margin: 0 }}>{duplicateBill.existingBill.notes}</p>
             </div>
@@ -665,23 +614,16 @@ export function UploadBill() {
                 onClick={async () => {
                   // User insists — proceed anyway, skipping duplicate check
                   if (!pendingFile) return;
+                  const file = pendingFile;
                   setDuplicateBill(null);
                   setPendingFile(null);
-                  const rawText = await extractTextFromPDF(pendingFile);
-                  const { maskedText, maskedFields: mf } = maskSensitiveData(rawText);
-                  setMaskedFields(mf);
                   setStage('processing');
                   setStageLabel('Sending to Claude AI...');
                   try {
-                    const result = await extractWithClaude(maskedText, state.vendors.map(v => v.name));
-                    setExtractedDate(toISODate(result.date) || todayISO());
-                    setExtractedCustomer(result.customerName || '');
-                    setExtractedAmount(result.amount || '');
-                    setExtractedBillNo(result.billNumber || '');
-                    setVendorHint(result.vendorHint || '');
-                    setConfidence(result.confidence || { customerName: 'high', amount: 'high', date: 'high' });
-                    setExtractedVendorId(matchVendor(result.vendorHint || ''));
-                    setStage('review'); // billNumber saved properly via saveBill()
+                    const rawText = await extractTextFromPDF(file);
+                    const { maskedText, maskedFields: mf } = maskSensitiveData(rawText);
+                    setMaskedFields(mf);
+                    applyResult(await extractWithClaude(maskedText, state.vendors.map(v => v.name)));
                   } catch (err: any) {
                     toast.error(err.message || 'Failed. Try again.');
                     setStage('upload');
@@ -806,6 +748,18 @@ export function UploadBill() {
               </motion.div>
             )}
 
+            {/* Possible duplicate — say exactly which bill, then allow a deliberate second tap */}
+            {softDup && (
+              <div style={{ marginTop: 14, padding: '12px 14px', borderRadius: 13, background: '#FBF5E8', border: '1px solid rgba(212,168,83,0.4)', display: 'flex', gap: 9 }}>
+                <AlertTriangle style={{ width: 16, height: 16, color: '#B57D52', flexShrink: 0, marginTop: 2 }} />
+                <p style={{ fontSize: 13, color: '#8B6A3E', margin: 0, lineHeight: 1.45 }}>
+                  {softDup.kind === 'other_vendor'
+                    ? <>Bill #{softDup.bill.billNumber} for {formatCurrency(softDup.bill.amount)} is already saved under <strong>{vendorNameFor(softDup.bill, state.vendors)}</strong>. It may be the same bill filed under the wrong vendor.</>
+                    : <>A bill for {formatCurrency(softDup.bill.amount)} from this vendor on {formatBillDate(softDup.bill.date)} ({softDup.bill.customerName || 'no name'}) is already saved. Is this the same bill?</>}
+                </p>
+              </div>
+            )}
+
             {/* Save / retry */}
             <div style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
               <motion.button whileTap={{ scale: 0.97 }} onClick={saveBill}
@@ -814,7 +768,7 @@ export function UploadBill() {
                   background: 'linear-gradient(135deg, #5C9A6F, #4A8A5D)',
                   fontSize: 16, fontWeight: 600, boxShadow: '0 4px 14px rgba(92,154,111,0.3)',
                 }}>
-                Save Bill ✓
+                {softDup ? 'Save anyway' : 'Save Bill ✓'}
               </motion.button>
               <button onClick={() => { setStage('upload'); setFileName(''); setMaskedFields([]); }}
                 style={{ width: '100%', padding: '13px 0', borderRadius: 15, color: 'var(--text-secondary)', background: 'transparent', border: '1px solid var(--border)', fontSize: 14, fontWeight: 500, cursor: 'pointer' }}>

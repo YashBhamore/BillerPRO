@@ -1,86 +1,20 @@
-import * as XLSX from 'xlsx';
-
-// ── Date keys — single source of truth for every month/day bucket ────────────
-// Bills are stored as "YYYY-MM-DD". Do NOT round-trip that through `new Date()`:
-// JS parses a date-only ISO string as UTC midnight, then getMonth()/getDate()
-// read it back in local time — so in any timezone behind UTC (the Americas),
-// "2026-06-01" reads as 31 May and the bill vanishes from June.
-// The string already IS the local date, so slice it.
-export function localDateStr(dateStr: string): string {
-  if (typeof dateStr !== 'string') return '';
-  if (/^\d{4}-\d{2}-\d{2}/.test(dateStr)) return dateStr.slice(0, 10);
-  // Non-ISO fallback (older records, odd AI output). Invalid → '' so it never
-  // matches a real month instead of producing a "NaN-NaN" bucket.
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-}
-
-export function localMonthStr(dateStr: string): string {
-  return localDateStr(dateStr).slice(0, 7);
-}
-
-const MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-// Display formatter, deliberately not using toLocaleDateString.
-//
-// Exported sheets travel to other people's phones and PCs, and locale
-// formatting is not stable across them: the same bill renders "01 Sept 2026"
-// under one ICU build and "01 Sep 2026" under another, so the file changed
-// shape depending on the device that produced it. A day-month-year layout with
-// a spelled-out month is also unambiguous everywhere — 05/09/2026 reads as
-// 5 September in India and 9 May in the US, which is exactly the confusion you
-// do not want in a document someone is paying against.
-export function formatBillDate(
-  dateStr: string,
-  opts: { pad?: boolean; year?: boolean } = {},
-): string {
-  const { pad = true, year = true } = opts;
-  const iso = localDateStr(dateStr);
-  if (!iso) return '—';
-  const [y, m, d] = iso.split('-').map(Number);
-  const day = pad ? String(d).padStart(2, '0') : String(d);
-  const mon = MONTH_ABBR[m - 1] ?? '???';
-  return year ? `${day} ${mon} ${y}` : `${day} ${mon}`;
-}
-
-// Render money as numbers with thousands separators. Kept as real numbers, not
-// text, so totals still add up in Excel, Sheets, Numbers and mobile viewers.
-// "#,##0" is the one grouping format every one of them understands.
-function applyNumberFormats(ws: XLSX.WorkSheet) {
-  Object.keys(ws).forEach(addr => {
-    if (addr.startsWith('!')) return;
-    const cell = ws[addr];
-    if (cell && cell.t === 'n') cell.z = '#,##0';
-  });
-  return ws;
-}
-
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef, ReactNode } from 'react';
+import { toast } from 'sonner';
 import {
   saveBillToDrive, deleteBillFromDrive,
   saveVendorsToDrive, saveSettingsToDrive,
-  loadAllFromDrive, initDrive, signOutDrive, isDriveReady,
+  loadAllFromDrive, initDrive, signOutDrive,
 } from './googleDrive';
+import {
+  type Bill, type Vendor, type BackupData,
+  localMonthStr, billCut, sumAmount, sumCut, withSnapshots, normalizeStoredBill,
+  mergeById, newId, BACKUP_MARKER,
+} from './ledger';
+import { readStored, upgradeStoredData, repairProfile } from './persistence';
 
-export interface Vendor {
-  id: string;
-  name: string;
-  cutPercent: number;
-  color: string;
-  notes?: string;
-}
-
-export interface Bill {
-  id: string;
-  vendorId: string;
-  customerName: string;
-  amount: number;
-  date: string;
-  notes?: string;
-  billNumber?: string;   // dedicated field — used for duplicate detection
-  confidence: 'high' | 'medium' | 'low';
-}
+// Re-exported so existing component imports keep working.
+export type { Bill, Vendor, BackupData } from './ledger';
+export { localDateStr, localMonthStr, formatBillDate, parseBackupJSON, BACKUP_MARKER } from './ledger';
 
 export interface UserProfile {
   name: string;
@@ -113,13 +47,18 @@ export interface AppState {
 }
 
 const VENDOR_COLORS = ['#D97757','#5C9A6F','#D4A853','#C45C4A','#9B7E6B','#7BA5B5','#B57D52','#6B8F71'];
-const STORAGE_KEY = 'billerpro_state';
+export const STORAGE_KEY = 'billerpro_state';
 const STORAGE_VERSION = 'v3';
 
-if (localStorage.getItem('billerpro_version') !== STORAGE_VERSION) {
-  localStorage.removeItem(STORAGE_KEY);
-  localStorage.setItem('billerpro_version', STORAGE_VERSION);
-}
+// Data is never deleted on a version change. This used to remove
+// billerpro_state whenever the marker differed, so a single bump of
+// STORAGE_VERSION would have erased every bill on every phone. New fields are
+// added backwards-compatibly and older data is upgraded as it loads.
+try {
+  if (localStorage.getItem('billerpro_version') !== STORAGE_VERSION) {
+    localStorage.setItem('billerpro_version', STORAGE_VERSION);
+  }
+} catch { /* storage unavailable — loadState falls back to defaults */ }
 
 function getVendorColor(index: number) { return VENDOR_COLORS[index % VENDOR_COLORS.length]; }
 function currentMonth() {
@@ -150,30 +89,36 @@ const defaultState: AppState = {
 };
 
 function loadState(): AppState {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return defaultState;
-    const saved = JSON.parse(raw);
-    return {
-      ...defaultState,
-      ...saved,
-      isLoggedIn: false,
-      activeTab: 'home',
-      // Always open on the current month. Persisting this meant a user who last
-      // viewed March still saw March months later — new bills looked "missing".
-      selectedMonth: currentMonth(),
-      // Reset transient drive UI states
-      driveStatus: {
-        ...defaultState.driveStatus,
-        ...(saved.driveStatus || {}),
-        syncing: false,
-        syncError: null,
-      },
-    };
-  } catch { return defaultState; }
+  const saved = readStored(localStorage, STORAGE_KEY);
+  if (!saved) return defaultState;
+  // Repair (never drop) stored bills, then freeze each at the rate it is being
+  // charged today so future vendor edits stop rewriting history. Neither step
+  // changes any figure the user currently sees — see persistence.test.mjs.
+  const { vendors, bills } = upgradeStoredData(saved);
+  let setupName = '';
+  try { setupName = localStorage.getItem('billerpro_username') || ''; } catch { /* blocked */ }
+
+  return {
+    ...defaultState,
+    ...saved,
+    vendors,
+    bills,
+    user: repairProfile(saved.user, setupName),
+    isLoggedIn: false,
+    activeTab: 'home',
+    // Always open on the current month; saving a bill moves the view to that
+    // bill's month, and an empty month points at where the bills are.
+    selectedMonth: currentMonth(),
+    driveStatus: {
+      ...defaultState.driveStatus,
+      ...(saved.driveStatus || {}),
+      syncing: false,
+      syncError: null,
+    },
+  };
 }
 
-function pickPersistable(state: AppState) {
+export function pickPersistable(state: AppState) {
   return {
     user: state.user,
     vendors: state.vendors,
@@ -194,10 +139,8 @@ function pickPersistable(state: AppState) {
 }
 
 // ── Full backup (JSON) ───────────────────────────────────────────────────────
-// The safety net for the majority of users who never connect Google Drive.
-// One file, restorable on any device, no account required.
-
-export const BACKUP_MARKER = 'BillerPRO';
+// The safety net for anyone not using cloud sync. One file, restorable on any
+// device, no account required.
 
 export function exportBackupJSON(state: AppState) {
   const payload = {
@@ -217,259 +160,33 @@ export function exportBackupJSON(state: AppState) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  URL.revokeObjectURL(url);
+  // Revoking synchronously after click() can cancel the download on Safari
+  // and Firefox.
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
   return state.bills.length;
-}
-
-export interface BackupData {
-  user?: Partial<UserProfile>;
-  vendors: Vendor[];
-  bills: Bill[];
-  monthlyTarget?: number;
-}
-
-// Throws on anything that isn't a recognisable BillerPRO backup, so a
-// mis-picked file can never wipe real data.
-export function parseBackupJSON(text: string): BackupData {
-  let raw: any;
-  try { raw = JSON.parse(text); }
-  catch { throw new Error('That file is not readable JSON.'); }
-
-  if (!raw || typeof raw !== 'object') throw new Error('That file is not a BillerPRO backup.');
-  if (raw._app && raw._app !== BACKUP_MARKER) throw new Error('That backup is from a different app.');
-  if (!Array.isArray(raw.bills) || !Array.isArray(raw.vendors)) {
-    throw new Error('That file is not a BillerPRO backup.');
-  }
-  const bills = raw.bills.filter(
-    (b: any) => b && typeof b.id === 'string' && typeof b.amount === 'number' && typeof b.date === 'string',
-  );
-  const vendors = raw.vendors.filter(
-    (v: any) => v && typeof v.id === 'string' && typeof v.name === 'string',
-  );
-  if (bills.length === 0 && vendors.length === 0) throw new Error('That backup is empty.');
-  return { user: raw.user, vendors, bills, monthlyTarget: raw.monthlyTarget };
-}
-
-// ── Excel (XLSX) export ───────────────────────────────────────────────────────
-// Exports a proper .xlsx file with one sheet per vendor — perfect for sharing
-// with each vendor as monthly proof of sales + commission owed.
-
-export function exportToXLSX(bills: Bill[], vendors: Vendor[], monthLabel?: string) {
-  const getV = (id: string) => vendors.find(v => v.id === id);
-  const wb = XLSX.utils.book_new();
-
-  // ── Sheet 1: Full Summary (all vendors together) ─────────────────────────
-  const summaryRows: any[][] = [
-    [`BillerPRO — ${monthLabel || 'All Bills'}`],
-    [`Generated: ${new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}`],
-    [],
-    ['Date', 'Bill No.', 'Customer Name', 'Vendor', 'Bill Amount (₹)', 'Cut %', 'Your Earnings (₹)'],
-  ];
-
-  const sortedBills = [...bills].sort((a, b) => a.date.localeCompare(b.date));
-  sortedBills.forEach(b => {
-    const v = getV(b.vendorId);
-    const cut = v ? Math.round(b.amount * v.cutPercent / 100) : 0;
-    summaryRows.push([
-      formatBillDate(b.date),
-      b.billNumber || '—',
-      b.customerName,
-      v?.name || 'Unknown',
-      b.amount,
-      v ? v.cutPercent + '%' : '0%',
-      cut,
-    ]);
-  });
-
-  const totalAmt = bills.reduce((s, b) => s + b.amount, 0);
-  const totalEarn = bills.reduce((s, b) => {
-    const v = getV(b.vendorId);
-    return s + (v ? Math.round(b.amount * v.cutPercent / 100) : 0);
-  }, 0);
-  summaryRows.push([]);
-  summaryRows.push(['', '', '', 'TOTAL', totalAmt, '', totalEarn]);
-
-  const wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
-  wsSummary['!cols'] = [
-    { wch: 14 }, { wch: 10 }, { wch: 30 }, { wch: 16 },
-    { wch: 16 }, { wch: 7 }, { wch: 18 },
-  ];
-  applyNumberFormats(wsSummary);
-  XLSX.utils.book_append_sheet(wb, wsSummary, 'All Bills');
-
-  // ── One sheet per vendor — perfect for sharing with each vendor ──────────
-  vendors.forEach(vendor => {
-    const sheet = buildVendorSheet(vendor, bills, monthLabel);
-    if (sheet) XLSX.utils.book_append_sheet(wb, sheet, safeSheetName(vendor.name));
-  });
-
-  const label = monthLabel ? monthLabel.replace(/[^a-zA-Z0-9]/g, '_') : 'All';
-  XLSX.writeFile(wb, `BillerPRO_${label}.xlsx`);
-}
-
-// Excel rejects : \ / ? * [ ] in sheet names and caps them at 31 characters.
-// A vendor called "F&F / Decor" would otherwise produce a corrupt workbook.
-function safeSheetName(name: string): string {
-  const cleaned = name.replace(/[:\\/?*[\]]/g, '-').trim().slice(0, 31);
-  return cleaned || 'Vendor';
-}
-
-// One vendor's statement: their bills, their commission, what they owe.
-// Returns null when the vendor has nothing in this period.
-function buildVendorSheet(vendor: Vendor, bills: Bill[], monthLabel?: string) {
-  const vBills = bills.filter(b => b.vendorId === vendor.id)
-                      .sort((a, b) => a.date.localeCompare(b.date));
-  if (vBills.length === 0) return null;
-
-  const rows: any[][] = [
-    [`${vendor.name} — ${monthLabel || 'Bill Statement'}`],
-    [`Commission Rate: ${vendor.cutPercent}%`],
-    [`Generated: ${new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' })}`],
-    [],
-    ['Date', 'Bill No.', 'Customer Name', 'Bill Amount (₹)', `Commission ${vendor.cutPercent}% (₹)`],
-  ];
-
-  vBills.forEach(b => {
-    rows.push([
-      formatBillDate(b.date),
-      b.billNumber || '—',
-      b.customerName,
-      b.amount,
-      Math.round(b.amount * vendor.cutPercent / 100),
-    ]);
-  });
-
-  const vTotal = vBills.reduce((s, b) => s + b.amount, 0);
-  const vEarn  = vBills.reduce((s, b) => s + Math.round(b.amount * vendor.cutPercent / 100), 0);
-  rows.push([]);
-  rows.push(['', '', 'TOTAL', vTotal, vEarn]);
-  rows.push([]);
-  rows.push(['', '', `Amount to collect from ${vendor.name}:`, '', vEarn]);
-
-  const ws = XLSX.utils.aoa_to_sheet(rows);
-  ws['!cols'] = [{ wch: 14 }, { wch: 10 }, { wch: 30 }, { wch: 16 }, { wch: 20 }];
-  return applyNumberFormats(ws);
-}
-
-// ── Per-vendor statement, ready to hand to that vendor ───────────────────────
-
-export interface VendorStatement {
-  file: File;
-  fileName: string;
-  vendorName: string;
-  billCount: number;
-  billTotal: number;
-  cutTotal: number;
-}
-
-export function monthLabelFor(month: string): string {
-  const [yr, mo] = month.split('-');
-  return new Date(Number(yr), Number(mo) - 1, 1)
-    .toLocaleString('en-IN', { month: 'long', year: 'numeric' });
-}
-
-// Builds the sheet for ONE vendor for ONE month, as a File so it can be shared
-// straight into WhatsApp rather than downloaded and hunted for afterwards.
-// Synchronous on purpose: navigator.share must be reached from the click that
-// started it, and an await in between loses that gesture on Android.
-export function buildVendorStatement(
-  bills: Bill[], vendors: Vendor[], vendorId: string, month: string,
-): VendorStatement | null {
-  const vendor = vendors.find(v => v.id === vendorId);
-  if (!vendor) return null;
-
-  const label = monthLabelFor(month);
-  const monthBills = bills.filter(b => localMonthStr(b.date) === month);
-  const ws = buildVendorSheet(vendor, monthBills, label);
-  if (!ws) return null;
-
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, safeSheetName(vendor.name));
-
-  const vBills = monthBills.filter(b => b.vendorId === vendor.id);
-  const fileName =
-    `${vendor.name.replace(/[^a-zA-Z0-9]+/g, '_')}_${label.replace(/[^a-zA-Z0-9]+/g, '_')}.xlsx`;
-
-  const buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-  const file = new File([buf], fileName, {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  });
-
-  return {
-    file, fileName,
-    vendorName: vendor.name,
-    billCount: vBills.length,
-    billTotal: vBills.reduce((s, b) => s + b.amount, 0),
-    cutTotal: vBills.reduce((s, b) => s + Math.round(b.amount * vendor.cutPercent / 100), 0),
-  };
-}
-
-// Hand the file to the OS share sheet (WhatsApp, Gmail, Drive…) when the device
-// supports sharing files, otherwise fall back to a normal download.
-export async function shareOrDownload(
-  file: File, text?: string,
-): Promise<'shared' | 'downloaded' | 'cancelled'> {
-  const nav = navigator as any;
-  if (nav.canShare?.({ files: [file] })) {
-    try {
-      await nav.share({ files: [file], title: file.name, text });
-      return 'shared';
-    } catch (err: any) {
-      // User backed out of the share sheet — not an error, and not a reason
-      // to dump a file into Downloads they did not ask for.
-      if (err?.name === 'AbortError') return 'cancelled';
-      // Anything else: fall through to downloading.
-    }
-  }
-  const url = URL.createObjectURL(file);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = file.name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-  return 'downloaded';
-}
-
-export function exportMonthToXLSX(bills: Bill[], vendors: Vendor[], month: string) {
-  const [yr, mo] = month.split('-');
-  const label = new Date(Number(yr), Number(mo) - 1, 1)
-    .toLocaleString('en-IN', { month: 'long', year: 'numeric' });
-  exportToXLSX(bills.filter(b => localMonthStr(b.date) === month), vendors, label);
-}
-
-// Keep old names as aliases so nothing else breaks
-export const exportToCSV = exportToXLSX;
-export function exportMonthToCSV(bills: Bill[], vendors: Vendor[], month: string) {
-  exportMonthToXLSX(bills, vendors, month);
 }
 
 // ── Helper selectors ─────────────────────────────────────────────────────────
 function getBillsForMonthFn(bills: Bill[], month: string): Bill[] {
   return bills.filter(b => localMonthStr(b.date) === month);
 }
-function getEarningsForMonthFn(bills: Bill[], vendors: Vendor[], month: string): number {
-  return getBillsForMonthFn(bills, month).reduce((sum, b) => {
-    const v = vendors.find(v => v.id === b.vendorId);
-    return sum + (v ? b.amount * v.cutPercent / 100 : 0);
-  }, 0);
-}
-function getTotalBillsForMonthFn(bills: Bill[], month: string): number {
-  return getBillsForMonthFn(bills, month).reduce((sum, b) => sum + b.amount, 0);
-}
+
+const definedOnly = <T extends object>(o: T | undefined) =>
+  Object.fromEntries(Object.entries(o || {}).filter(([, v]) => v !== undefined && v !== '')) as Partial<T>;
 
 // ── Context ───────────────────────────────────────────────────────────────────
 interface AppContextType {
   state: AppState;
-  login: (name: string, businessName: string) => void;
+  login: () => void;
   logout: () => void;
   setActiveTab: (tab: string) => void;
   addVendor: (name: string, cutPercent: number, notes?: string) => void;
-  updateVendor: (id: string, name: string, cutPercent: number, notes?: string) => void;
+  updateVendor: (id: string, name: string, cutPercent: number, notes?: string, applyToExisting?: boolean) => void;
   deleteVendor: (id: string) => void;
-  addBill: (bill: Omit<Bill, 'id'>) => void;
-  deleteBill: (id: string) => void;
+  addBill: (bill: Omit<Bill, 'id'>) => Bill;
+  updateBill: (id: string, patch: Partial<Omit<Bill, 'id' | 'createdAt'>>) => Bill | null;
+  deleteBill: (id: string) => Bill | null;
+  restoreBill: (bill: Bill) => void;
   setMonthlyTarget: (val: number) => void;
   setSelectedMonth: (val: string) => void;
   setUserProfile: (profile: Partial<UserProfile>) => void;
@@ -479,11 +196,12 @@ interface AppContextType {
   disconnectDrive: () => void;
   loadFromDrive: () => Promise<boolean>;
   getVendor: (id: string) => Vendor | undefined;
+  cutFor: (bill: Bill) => number;
   getBillsForMonth: (month: string) => Bill[];
   getEarningsForMonth: (month: string) => number;
   getTotalBillsForMonth: (month: string) => number;
   setDriveClientId: (id: string) => void;
-  restoreBackup: (data: BackupData) => { added: number; skipped: number };
+  restoreBackup: (data: BackupData) => { added: number; skipped: number; rejected: number };
 }
 
 const AppContext = createContext<AppContextType | null>(null);
@@ -491,9 +209,25 @@ const AppContext = createContext<AppContextType | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState>(loadState);
 
-  // Persist to localStorage on every state change
+  // Latest state for event handlers. Side effects (Drive writes, return
+  // values) are computed from this rather than inside setState updaters,
+  // which React may run more than once or later than expected.
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  // Persist on every change. A failed write (storage full, private mode) used
+  // to throw out of this effect and blank the whole app; now it warns once.
+  const warnedStorage = useRef(false);
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(pickPersistable(state)));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(pickPersistable(state)));
+    } catch (err) {
+      console.error('Could not save to this device:', err);
+      if (!warnedStorage.current) {
+        warnedStorage.current = true;
+        toast.error('Could not save on this phone (storage full or blocked). Download a backup from Settings now.', { duration: 12000 });
+      }
+    }
   }, [state]);
 
   // ── Helper: fire-and-forget Drive sync with error tracking ────────────────
@@ -508,9 +242,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const drive = () => (stateRef.current.driveStatus.connected ? stateRef.current.driveStatus : null);
+
   // ── Auth ──────────────────────────────────────────────────────────────────
-  const login = useCallback((name: string, businessName: string) => {
-    setState(s => ({ ...s, isLoggedIn: true, user: { ...s.user, name, businessName } }));
+  // Unlocks the app. Deliberately does not touch the profile — it used to be
+  // called as login('user', 'pin') and overwrote the saved name every time.
+  const login = useCallback(() => {
+    setState(s => ({ ...s, isLoggedIn: true }));
   }, []);
 
   const logout = useCallback(() => {
@@ -521,80 +259,117 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setState(s => ({ ...s, activeTab: tab }));
   }, []);
 
-  // ── Vendors — auto-sync to Drive ──────────────────────────────────────────
+  // ── Vendors ───────────────────────────────────────────────────────────────
+  const syncVendors = (vendors: Vendor[]) => {
+    const ds = drive();
+    if (ds?.rootFolderId) driveSync(() => saveVendorsToDrive(vendors, ds.rootFolderId!));
+  };
+
   const addVendor = useCallback((name: string, cutPercent: number, notes?: string) => {
-    setState(s => {
-      const newVendors = [...s.vendors, {
-        id: 'v' + Date.now(), name, cutPercent,
-        color: getVendorColor(s.vendors.length), notes,
-      }];
-      // Auto-sync if Drive connected
-      if (s.driveStatus.connected && s.driveStatus.rootFolderId) {
-        driveSync(() => saveVendorsToDrive(newVendors, s.driveStatus.rootFolderId!));
-      }
-      return { ...s, vendors: newVendors };
-    });
+    const s = stateRef.current;
+    const vendor: Vendor = { id: newId('v'), name, cutPercent, color: getVendorColor(s.vendors.length), notes };
+    setState(prev => ({ ...prev, vendors: [...prev.vendors, vendor] }));
+    syncVendors([...s.vendors, vendor]);
   }, [driveSync]);
 
-  const updateVendor = useCallback((id: string, name: string, cutPercent: number, notes?: string) => {
-    setState(s => {
-      const newVendors = s.vendors.map(v => v.id === id ? { ...v, name, cutPercent, notes } : v);
-      if (s.driveStatus.connected && s.driveStatus.rootFolderId) {
-        driveSync(() => saveVendorsToDrive(newVendors, s.driveStatus.rootFolderId!));
-      }
-      return { ...s, vendors: newVendors };
-    });
+  // A rate change applies to new bills only, unless the user explicitly asks
+  // to re-price the bills already saved for this vendor.
+  const updateVendor = useCallback((id: string, name: string, cutPercent: number, notes?: string, applyToExisting = false) => {
+    const s = stateRef.current;
+    const vendors = s.vendors.map(v => (v.id === id ? { ...v, name, cutPercent, notes } : v));
+    const repriced = applyToExisting
+      ? s.bills.filter(b => b.vendorId === id).map(b => ({ ...b, cutPercent, vendorName: name }))
+      : [];
+    setState(prev => ({
+      ...prev,
+      vendors: prev.vendors.map(v => (v.id === id ? { ...v, name, cutPercent, notes } : v)),
+      bills: applyToExisting
+        ? prev.bills.map(b => (b.vendorId === id ? { ...b, cutPercent, vendorName: name } : b))
+        : prev.bills,
+    }));
+    syncVendors(vendors);
+    const ds = drive();
+    if (repriced.length && ds?.billsFolderId) {
+      driveSync(async () => { for (const b of repriced) await saveBillToDrive(b, ds.billsFolderId!); });
+    }
   }, [driveSync]);
 
+  // Bills keep their saved rate and vendor name, so deleting a vendor no
+  // longer zeroes its history or hides its bills.
   const deleteVendor = useCallback((id: string) => {
-    setState(s => {
-      const newVendors = s.vendors.filter(v => v.id !== id);
-      if (s.driveStatus.connected && s.driveStatus.rootFolderId) {
-        driveSync(() => saveVendorsToDrive(newVendors, s.driveStatus.rootFolderId!));
-      }
-      return { ...s, vendors: newVendors };
-    });
+    const s = stateRef.current;
+    const vendors = s.vendors.filter(v => v.id !== id);
+    setState(prev => ({
+      ...prev,
+      bills: withSnapshots(prev.bills, prev.vendors),
+      vendors: prev.vendors.filter(v => v.id !== id),
+    }));
+    syncVendors(vendors);
   }, [driveSync]);
 
-  // ── Bills — auto-sync to Drive ────────────────────────────────────────────
-  const addBill = useCallback((bill: Omit<Bill, 'id'>) => {
-    const newBill: Bill = { ...bill, id: 'b' + Date.now() };
-    setState(s => {
-      if (s.driveStatus.connected && s.driveStatus.billsFolderId) {
-        // Save this single bill as its own file in Drive
-        driveSync(() => saveBillToDrive(newBill, s.driveStatus.billsFolderId!));
-      }
-      return { ...s, bills: [newBill, ...s.bills] };
-    });
+  // ── Bills ─────────────────────────────────────────────────────────────────
+  const syncBill = (bill: Bill) => {
+    const ds = drive();
+    if (ds?.billsFolderId) driveSync(() => saveBillToDrive(bill, ds.billsFolderId!));
+  };
+
+  const addBill = useCallback((input: Omit<Bill, 'id'>): Bill => {
+    const v = stateRef.current.vendors.find(x => x.id === input.vendorId);
+    const bill: Bill = {
+      ...input,
+      id: newId('b'),
+      // Freeze the rate and vendor name at the moment of saving.
+      cutPercent: typeof input.cutPercent === 'number' ? input.cutPercent : v?.cutPercent,
+      vendorName: input.vendorName || v?.name,
+      createdAt: new Date().toISOString(),
+    };
+    setState(prev => ({ ...prev, bills: [bill, ...prev.bills] }));
+    syncBill(bill);
+    return bill;
   }, [driveSync]);
 
-  const deleteBill = useCallback((id: string) => {
-    setState(s => {
-      if (s.driveStatus.connected && s.driveStatus.billsFolderId) {
-        driveSync(() => deleteBillFromDrive(id, s.driveStatus.billsFolderId!));
-      }
-      return { ...s, bills: s.bills.filter(b => b.id !== id) };
-    });
+  const updateBill = useCallback((id: string, patch: Partial<Omit<Bill, 'id' | 'createdAt'>>): Bill | null => {
+    const s = stateRef.current;
+    const current = s.bills.find(b => b.id === id);
+    if (!current) return null;
+    let next: Bill = { ...current, ...patch };
+    if (patch.vendorId && patch.vendorId !== current.vendorId) {
+      // Moving a bill to another vendor takes that vendor's rate, unless the
+      // edit set a rate explicitly.
+      const v = s.vendors.find(x => x.id === patch.vendorId);
+      next = { ...next, vendorName: v?.name ?? next.vendorName, cutPercent: patch.cutPercent ?? v?.cutPercent ?? next.cutPercent };
+    }
+    setState(prev => ({ ...prev, bills: prev.bills.map(b => (b.id === id ? next : b)) }));
+    syncBill(next);
+    return next;
   }, [driveSync]);
 
-  // ── Settings — auto-sync to Drive ─────────────────────────────────────────
+  const deleteBill = useCallback((id: string): Bill | null => {
+    const removed = stateRef.current.bills.find(b => b.id === id) ?? null;
+    setState(prev => ({ ...prev, bills: prev.bills.filter(b => b.id !== id) }));
+    const ds = drive();
+    if (ds?.billsFolderId) driveSync(() => deleteBillFromDrive(id, ds.billsFolderId!));
+    return removed;
+  }, [driveSync]);
+
+  // Undo for a delete.
+  const restoreBill = useCallback((bill: Bill) => {
+    setState(prev => (prev.bills.some(b => b.id === bill.id) ? prev : { ...prev, bills: [bill, ...prev.bills] }));
+    syncBill(bill);
+  }, [driveSync]);
+
+  // ── Settings ──────────────────────────────────────────────────────────────
   const setMonthlyTarget = useCallback((val: number) => {
-    setState(s => {
-      if (s.driveStatus.connected && s.driveStatus.rootFolderId) {
-        driveSync(() => saveSettingsToDrive({ monthlyTarget: val, user: s.user }, s.driveStatus.rootFolderId!));
-      }
-      return { ...s, monthlyTarget: val };
-    });
+    setState(s => ({ ...s, monthlyTarget: val }));
+    const ds = drive();
+    if (ds?.rootFolderId) driveSync(() => saveSettingsToDrive({ monthlyTarget: val, user: stateRef.current.user }, ds.rootFolderId!));
   }, [driveSync]);
 
   const setUserProfile = useCallback((profile: Partial<UserProfile>) => {
-    setState(s => {
-      const newUser = { ...s.user, ...profile };
-      if (s.driveStatus.connected && s.driveStatus.rootFolderId) {
-        driveSync(() => saveSettingsToDrive({ monthlyTarget: s.monthlyTarget, user: newUser }, s.driveStatus.rootFolderId!));
-      }
-      return { ...s, user: newUser };
-    });
+    const newUser = { ...stateRef.current.user, ...profile };
+    setState(s => ({ ...s, user: { ...s.user, ...profile } }));
+    const ds = drive();
+    if (ds?.rootFolderId) driveSync(() => saveSettingsToDrive({ monthlyTarget: stateRef.current.monthlyTarget, user: newUser }, ds.rootFolderId!));
   }, [driveSync]);
 
   const setSelectedMonth = useCallback((val: string) => {
@@ -631,83 +406,80 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
 
-  // ── Disconnect Google Drive ───────────────────────────────────────────────
   const disconnectDrive = useCallback(() => {
     signOutDrive();
-    setState(s => ({
-      ...s,
-      driveStatus: { ...defaultState.driveStatus },
-    }));
+    setState(s => ({ ...s, driveStatus: { ...defaultState.driveStatus } }));
   }, []);
 
-  // ── Load all data FROM Drive (called on startup if connected) ─────────────
+  // ── Load from Drive ───────────────────────────────────────────────────────
+  // MERGES. This used to *replace* every local bill with Drive's copy whenever
+  // Drive held at least one — connecting a Drive with 3 bills to a phone with
+  // 50 would have discarded 47.
   const loadFromDrive = useCallback(async (): Promise<boolean> => {
-    const s = state;
+    const s = stateRef.current;
     if (!s.driveStatus.connected || !s.driveClientId) return false;
 
     setState(prev => ({ ...prev, driveStatus: { ...prev.driveStatus, syncing: true, syncError: null } }));
     try {
       const data = await loadAllFromDrive(s.driveClientId, s.driveStatus);
-      if (!data) { throw new Error('No data found on Drive'); }
+      if (!data) throw new Error('No data found on Drive');
+      const driveBills = (data.bills as any[]).map(({ _savedAt, ...b }) => normalizeStoredBill(b));
 
-      setState(prev => ({
-        ...prev,
-        vendors: data.vendors.length > 0 ? data.vendors : prev.vendors,
-        bills: data.bills.length > 0 ? data.bills : prev.bills,
-        monthlyTarget: data.settings?.monthlyTarget ?? prev.monthlyTarget,
-        user: data.settings?.user ? { ...prev.user, ...data.settings.user } : prev.user,
-        driveStatus: {
-          ...prev.driveStatus,
-          syncing: false,
-          lastSync: new Date().toISOString(),
-        },
-      }));
+      setState(prev => {
+        const vendors = mergeById(prev.vendors, data.vendors as Vendor[]).merged;
+        return {
+          ...prev,
+          vendors,
+          bills: withSnapshots(mergeById(prev.bills, driveBills).merged, vendors),
+          monthlyTarget: prev.monthlyTarget || data.settings?.monthlyTarget || 0,
+          user: data.settings?.user ? { ...prev.user, ...definedOnly(data.settings.user) } : prev.user,
+          driveStatus: { ...prev.driveStatus, syncing: false, lastSync: new Date().toISOString() },
+        };
+      });
       return true;
     } catch (err: any) {
       setState(prev => ({ ...prev, driveStatus: { ...prev.driveStatus, syncing: false, syncError: err.message } }));
       return false;
     }
-  }, [state]);
+  }, []);
 
   // ── Restore from a backup file ────────────────────────────────────────────
-  // MERGES rather than replaces: restoring an older backup must never delete
-  // bills recorded since. Existing ids always win.
+  // MERGES: restoring an older backup can add what is missing but never
+  // overwrites or deletes a bill already on the phone. Counts are computed
+  // here, not inside the updater, so the toast reports what really happened.
   const restoreBackup = useCallback((data: BackupData) => {
-    let added = 0, skipped = 0;
-    setState(s => {
-      const billIds = new Set(s.bills.map(b => b.id));
-      const newBills = data.bills.filter(b => {
-        if (billIds.has(b.id)) { skipped++; return false; }
-        added++; return true;
-      });
-      const vendorIds = new Set(s.vendors.map(v => v.id));
-      const newVendors = data.vendors.filter(v => !vendorIds.has(v.id));
-
+    const s = stateRef.current;
+    const { added, skipped } = mergeById(s.bills, data.bills);
+    setState(prev => {
+      const vendors = mergeById(prev.vendors, data.vendors).merged;
       return {
-        ...s,
-        bills: [...newBills, ...s.bills].sort((a, b) => b.date.localeCompare(a.date)),
-        vendors: [...s.vendors, ...newVendors],
-        monthlyTarget: s.monthlyTarget || data.monthlyTarget || 0,
-        user: { ...s.user, ...(data.user || {}) },
+        ...prev,
+        vendors,
+        bills: withSnapshots(mergeById(prev.bills, data.bills).merged, vendors),
+        monthlyTarget: prev.monthlyTarget || data.monthlyTarget || 0,
+        user: { ...prev.user, ...definedOnly(data.user) },
       };
     });
-    return { added, skipped };
+    return { added, skipped, rejected: data.rejected };
   }, []);
 
   const getVendor = useCallback((id: string) => state.vendors.find(v => v.id === id), [state.vendors]);
+  const cutFor = useCallback((b: Bill) => billCut(b, state.vendors), [state.vendors]);
   const getBillsForMonth = useCallback((month: string) => getBillsForMonthFn(state.bills, month), [state.bills]);
-  const getEarningsForMonth = useCallback((month: string) => getEarningsForMonthFn(state.bills, state.vendors, month), [state.bills, state.vendors]);
-  const getTotalBillsForMonth = useCallback((month: string) => getTotalBillsForMonthFn(state.bills, month), [state.bills]);
+  const getEarningsForMonth = useCallback(
+    (month: string) => sumCut(getBillsForMonthFn(state.bills, month), state.vendors), [state.bills, state.vendors]);
+  const getTotalBillsForMonth = useCallback(
+    (month: string) => sumAmount(getBillsForMonthFn(state.bills, month)), [state.bills]);
 
   return (
     <AppContext.Provider value={{
       state, login, logout, setActiveTab,
       addVendor, updateVendor, deleteVendor,
-      addBill, deleteBill,
+      addBill, updateBill, deleteBill, restoreBill,
       setMonthlyTarget, setSelectedMonth,
       setUserProfile, setTheme, setClaudeApiKey,
       connectDrive, disconnectDrive, loadFromDrive,
-      getVendor, getBillsForMonth, getEarningsForMonth, getTotalBillsForMonth, setDriveClientId,
+      getVendor, cutFor, getBillsForMonth, getEarningsForMonth, getTotalBillsForMonth, setDriveClientId,
       restoreBackup,
     }}>
       {children}
