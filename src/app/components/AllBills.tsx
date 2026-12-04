@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Search, X, Receipt, AlertTriangle } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useApp, localMonthStr, formatBillDate } from '../store';
-import { vendorNameFor, MONTH_NAMES } from '../ledger';
+import { vendorNameFor, MONTH_NAMES, dateNeedsCheck } from '../ledger';
 import { BillDetailSheet } from './BillDetailSheet';
 
 function formatCurrency(val: number) {
@@ -87,6 +87,18 @@ export function AllBills() {
         </motion.div>
       )}
 
+      {(() => {
+        const n = state.bills.filter(b => dateNeedsCheck(b.date)).length;
+        return n > 0 ? (
+          <div className="flex items-start gap-2 rounded-xl px-3 py-2.5 mb-3" style={{ background: '#FBF5E8', border: '1px solid rgba(212,168,83,0.35)' }}>
+            <AlertTriangle className="w-4 h-4 flex-shrink-0" style={{ color: '#B57D52', marginTop: 1 }} />
+            <p style={{ fontSize: 13, color: '#8B6A3E', margin: 0 }}>
+              {n} older bill{n > 1 ? 's have dates' : ' has a date'} to confirm — marked <strong>check</strong> below. Tap to review.
+            </p>
+          </div>
+        ) : null;
+      })()}
+
       {/* Filter chips */}
       <div className="flex gap-2 overflow-x-auto pb-4 mb-2" style={{ scrollbarWidth: 'none' }}>
         <button
@@ -151,7 +163,8 @@ export function AllBills() {
                 {bills.map((b, idx) => {
                   const vendor = getVendor(b.vendorId);
                   const cut = cutFor(b);
-                  const undated = !localMonthStr(b.date);
+                  const check = dateNeedsCheck(b.date);
+                  const undated = check === 'unreadable';
                   const billNo = getBillNumber(b);
                   return (
                     <motion.div
@@ -172,7 +185,7 @@ export function AllBills() {
                         <span className="text-[var(--text-muted)]" style={{ fontSize: 13 }}>
                           {undated
                             ? <span className="inline-flex items-center gap-1" style={{ color: '#B57D52' }}><AlertTriangle className="w-3.5 h-3.5" /> Fix date</span>
-                            : formatBillDate(b.date, { pad: false, year: false })}
+                            : <>{formatBillDate(b.date, { pad: false, year: false })}{check === 'ambiguous' && <span style={{ color: '#B57D52', fontWeight: 600 }}> · check</span>}</>}
                         </span>
                       </div>
                       <div className="flex items-center justify-between">

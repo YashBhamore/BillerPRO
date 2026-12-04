@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { useApp } from '../store';
 import {
   formatBillDate, isValidISODate, localDateStr, parseAmount, findDuplicate,
-  cutPercentFor, vendorNameFor, billCut, type DuplicateMatch,
+  cutPercentFor, vendorNameFor, billCut, dateNeedsCheck, toISODate, type DuplicateMatch,
 } from '../ledger';
 
 const inr = (n: number) => '₹' + n.toLocaleString('en-IN');
@@ -34,7 +34,7 @@ export function BillDetailSheet({ billId, onClose }: { billId: string | null; on
   useEffect(() => {
     setMode('view'); setArmedDelete(false); setDup(null);
     if (!bill) return;
-    const iso = localDateStr(bill.date);
+    const iso = dateNeedsCheck(bill.date) ? toISODate(bill.date) : localDateStr(bill.date);
     setDate(isValidISODate(iso) ? iso : '');
     setBillNo(bill.billNumber || '');
     setVendorId(bill.vendorId);
@@ -49,7 +49,9 @@ export function BillDetailSheet({ billId, onClose }: { billId: string | null; on
 
   const liveVendor = getVendor(bill.vendorId);
   const vendorLabel = vendorNameFor(bill, state.vendors) + (liveVendor ? '' : ' (deleted)');
-  const dateOk = isValidISODate(localDateStr(bill.date));
+  const check = dateNeedsCheck(bill.date);
+  const dateOk = check !== 'unreadable';
+  const suggested = check === 'ambiguous' ? toISODate(bill.date) : '';
   const vendorOptions = [
     ...state.vendors.map(v => ({ id: v.id, name: v.name })),
     ...(liveVendor ? [] : [{ id: bill.vendorId, name: vendorLabel }]),
@@ -130,6 +132,15 @@ export function BillDetailSheet({ billId, onClose }: { billId: string | null; on
 
           {mode === 'view' ? (
             <>
+              {check === 'ambiguous' && (
+                <div className="flex items-start gap-2 rounded-xl p-3 mb-3" style={{ background: '#FBF5E8', border: '1px solid rgba(212,168,83,0.35)' }}>
+                  <AlertTriangle className="w-4 h-4 flex-shrink-0" style={{ color: '#B57D52', marginTop: 2 }} />
+                  <p style={{ fontSize: 13, color: '#8B6A3E', margin: 0 }}>
+                    This date was saved as "{bill.date}", which can mean two different days. It is filed under <strong>{formatBillDate(bill.date)}</strong>.
+                    {suggested && <> On an Indian invoice it means <strong>{formatBillDate(suggested)}</strong>.</>} Tap Edit to confirm the right date.
+                  </p>
+                </div>
+              )}
               {!dateOk && (
                 <div className="flex items-start gap-2 rounded-xl p-3 mb-3" style={{ background: '#FBF5E8', border: '1px solid rgba(212,168,83,0.35)' }}>
                   <AlertTriangle className="w-4 h-4 flex-shrink-0" style={{ color: '#B57D52', marginTop: 2 }} />

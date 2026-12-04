@@ -6,7 +6,7 @@ import {
   billCut, cutPercentFor, withSnapshots, vendorNameFor, sumCut,
   parseAmount, toISODate, isValidISODate, formatBillDate,
   matchVendor, findDuplicate, preCheckDuplicate, normalizeBillNo,
-  resolveRange, buildStatement, sanitizeImportedBill, normalizeStoredBill, newId,
+  resolveRange, buildStatement, sanitizeImportedBill, normalizeStoredBill, newId, dateNeedsCheck,
 } from './ledger.ts';
 
 const relax = { id: 'v1', name: 'RELAX', cutPercent: 10, color: '#C45C4A' };
@@ -163,5 +163,12 @@ assert.equal(sanitizeImportedBill({ ...ok, customerName: 'x'.repeat(5000) }).cus
 assert.equal(sanitizeImportedBill({ ...ok, cutPercent: 400 }).cutPercent, undefined, 'impossible rate dropped');
 assert.equal(normalizeStoredBill({ id: 'q', amount: 5 }).customerName, '', 'stored bills are repaired, never dropped');
 assert.notEqual(newId('b'), newId('b'));
+
+// ── legacy dates that need a person to confirm ───────────────────────────────
+assert.equal(dateNeedsCheck('2026-09-05'), null, 'clean ISO dates are fine');
+assert.equal(dateNeedsCheck('05/09/2026'), 'ambiguous', 'readable, but possibly the wrong month');
+assert.equal(dateNeedsCheck('garbage'), 'unreadable');
+assert.equal(dateNeedsCheck(''), 'unreadable');
+assert.equal(toISODate('05/09/2026'), '2026-09-05', 'the suggestion offered is the day-first (Indian) reading');
 
 console.log('✓ ledger checks pass (commission, rate snapshots, parsing, vendor match, duplicates, periods, statements, imports)');

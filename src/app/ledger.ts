@@ -87,6 +87,16 @@ export function formatBillDate(dateStr: string, opts: { pad?: boolean; year?: bo
   return year ? `${day} ${mon} ${y}` : `${day} ${mon}`;
 }
 
+// Bills saved before the September date fix can hold a raw string such as
+// "05/09/2026". The browser reads that US-style (9 May), an Indian invoice
+// means 5 September, so the bill may be filed under the wrong month. These
+// are flagged for the user to confirm — never moved automatically, because
+// an update must not change what the user sees without them deciding.
+export function dateNeedsCheck(stored: string): 'unreadable' | 'ambiguous' | null {
+  if (typeof stored === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(stored)) return null;
+  return localDateStr(stored) ? 'ambiguous' : 'unreadable';
+}
+
 export function monthLabel(month: string): string {
   const [y, m] = month.split('-').map(Number);
   return `${MONTH_NAMES[m - 1] ?? '?'} ${y}`;
