@@ -97,7 +97,8 @@ export function SettingsScreen() {
     const cut = parseFloat(vendorCut);
     if (isNaN(cut) || cut <= 0 || cut > 100) { toast.error('Cut % must be 1–100'); return; }
     if (editingVendor) {
-      updateVendor(editingVendor, vendorName.trim(), cut, undefined, applyExisting);
+      updateVendor(editingVendor, vendorName.trim(), cut, undefined,
+        applyExisting && cut !== state.vendors.find(v => v.id === editingVendor)?.cutPercent);
       toast.success('Vendor updated!');
     } else {
       addVendor(vendorName.trim(), cut);

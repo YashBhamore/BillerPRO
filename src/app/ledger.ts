@@ -33,6 +33,7 @@ export interface Bill {
   cutPercent?: number;
   vendorName?: string;
   createdAt?: string;    // ISO timestamp
+  updatedAt?: string;    // ISO timestamp of the last edit
 }
 
 // ── Dates ────────────────────────────────────────────────────────────────────
@@ -466,8 +467,14 @@ export function sanitizeImportedBill(raw: any): Bill | null {
   if (typeof raw.id !== 'string' || !raw.id) return null;
   if (typeof raw.vendorId !== 'string' || !raw.vendorId) return null;
   if (typeof raw.amount !== 'number' || !Number.isFinite(raw.amount) || raw.amount <= 0) return null;
-  const date = localDateStr(raw.date);
-  if (!isValidISODate(date)) return null;
+  // Keep the date exactly as stored. Converting a legacy "05/09/2026" here
+  // would run it through new Date() (US order: 9 May) and erase the "check"
+  // flag; dropping an unreadable one would lose a bill the app itself keeps.
+  // Only an ISO-shaped date that is not a real day (2026-02-31) is rejected —
+  // the app can never produce one, so it means a damaged file.
+  if (typeof raw.date !== 'string' || !raw.date.trim() || raw.date.length > 40) return null;
+  const date = raw.date.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date) && !isValidISODate(date)) return null;
   const str = (v: any, max: number) => (typeof v === 'string' ? v.slice(0, max) : undefined);
   const pct = typeof raw.cutPercent === 'number' && Number.isFinite(raw.cutPercent) && raw.cutPercent >= 0 && raw.cutPercent <= 100
     ? raw.cutPercent : undefined;
@@ -549,6 +556,19 @@ export function parseBackupJSON(text: string): BackupData {
       ? raw.monthlyTarget : undefined,
     rejected: (raw.bills.length - bills.length) + (raw.vendors.length - vendors.length),
   };
+}
+
+// Bills present on both sides: keep whichever was changed most recently, so
+// an edit made on another device reaches this one. Local timestamps are
+// updatedAt/createdAt; Drive files carry _savedAt from when they were written.
+// A record with no timestamp at all never overrides one that has one.
+export function mergeNewest<T extends { id: string }>(current: T[], incoming: T[], stamp: (r: T) => string): T[] {
+  const byId = new Map(current.map(r => [r.id, r]));
+  for (const r of incoming) {
+    const have = byId.get(r.id);
+    if (!have || (stamp(r) && stamp(r) > stamp(have))) byId.set(r.id, have ? { ...have, ...r } : r);
+  }
+  return [...byId.values()];
 }
 
 // Merge by id. Records already on the phone always win: restoring an older

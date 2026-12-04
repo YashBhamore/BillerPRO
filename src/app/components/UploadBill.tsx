@@ -6,7 +6,7 @@ import {
 import { motion, AnimatePresence } from 'motion/react';
 import { useApp, localMonthStr } from '../store';
 import {
-  matchVendor, parseAmount, toISODate, todayISO, findDuplicate, preCheckDuplicate,
+  matchVendor, parseAmount, toISODate, todayISO, findDuplicate, preCheckDuplicate, quickExtractBillNumber,
   billCut, formatBillDate, vendorNameFor, type DuplicateMatch,
 } from '../ledger';
 import { toast } from 'sonner';
@@ -290,7 +290,8 @@ export function UploadBill() {
   });
 
   const selectedVendor = getVendor(extractedVendorId);
-  const amount = parseFloat(extractedAmount) || 0;
+  // Strict parse: parseFloat('48,000') is 48.
+  const amount = parseAmount(extractedAmount) ?? 0;
   const cut = selectedVendor ? billCut({ vendorId: selectedVendor.id, amount } as any, state.vendors) : 0;
   const [softDup, setSoftDup] = useState<DuplicateMatch | null>(null);
 
@@ -336,6 +337,7 @@ export function UploadBill() {
 
     try {
       let result: any;
+      let pdfBillNo: string | null = null;
 
       if (file.type === 'application/pdf') {
         // ── PDF FLOW: local extract → mask → Claude text ──────────────────
@@ -360,6 +362,7 @@ export function UploadBill() {
         setStage('processing');
         setStageLabel('Sending to Claude AI...');
         result = await extractWithClaude(maskedText, state.vendors.map(v => v.name));
+        pdfBillNo = quickExtractBillNumber(rawText);
 
       } else {
         // ── IMAGE FLOW: send to Claude with strict no-bank-data prompt ────
@@ -373,7 +376,9 @@ export function UploadBill() {
         setMaskedFields(imgMf.length > 0 ? imgMf : ['No sensitive fields found']);
       }
 
-      applyResult(result);
+      // If the AI misses the bill number, keep the one read straight from the
+      // PDF text — without it, exact-duplicate detection cannot work.
+      applyResult(result, pdfBillNo);
 
     } catch (err: any) {
       console.error(err);
@@ -623,7 +628,7 @@ export function UploadBill() {
                     const rawText = await extractTextFromPDF(file);
                     const { maskedText, maskedFields: mf } = maskSensitiveData(rawText);
                     setMaskedFields(mf);
-                    applyResult(await extractWithClaude(maskedText, state.vendors.map(v => v.name)));
+                    applyResult(await extractWithClaude(maskedText, state.vendors.map(v => v.name)), quickExtractBillNumber(rawText));
                   } catch (err: any) {
                     toast.error(err.message || 'Failed. Try again.');
                     setStage('upload');
@@ -722,7 +727,7 @@ export function UploadBill() {
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                   <span style={{ fontSize: 20, color: 'var(--text-muted)' }}>₹</span>
-                  <input type="number" value={extractedAmount} onChange={e => setExtractedAmount(e.target.value)}
+                  <input type="text" inputMode="decimal" value={extractedAmount} onChange={e => setExtractedAmount(e.target.value)}
                     style={{ flex: 1, fontSize: 26, fontWeight: 700, color: 'var(--text-primary)', background: 'transparent', border: 'none', outline: 'none' }} />
                 </div>
               </div>

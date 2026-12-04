@@ -17,8 +17,16 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
 
   private downloadRawBackup = () => {
     try {
+      // Same shape as the normal backup, so it restores the usual way — and
+      // never the raw store, which can hold Drive ids and an old API key.
       const raw = localStorage.getItem('billerpro_state') || '{}';
-      const blob = new Blob([raw], { type: 'application/json' });
+      let body = raw;
+      try {
+        const st = JSON.parse(raw);
+        body = JSON.stringify({ _app: 'BillerPRO', _exportedAt: new Date().toISOString(), user: st.user,
+          vendors: st.vendors || [], bills: st.bills || [], monthlyTarget: st.monthlyTarget }, null, 2);
+      } catch { /* unreadable: the raw text is the only copy there is */ }
+      const blob = new Blob([body], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;

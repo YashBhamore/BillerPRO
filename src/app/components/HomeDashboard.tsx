@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useApp, localMonthStr } from '../store';
 import { CircularProgress } from './CircularProgress';
 import { RateChangeOption } from './RateChangeOption';
+import { vendorNameFor } from '../ledger';
 import { toast } from 'sonner';
 
 function formatFull(val: number) {
@@ -62,16 +63,17 @@ export function HomeDashboard() {
     if (!vendorName || !vendorCut) { toast.error('Fill all fields'); return; }
     const cut = parseFloat(vendorCut);
     if (isNaN(cut) || cut <= 0 || cut > 100) { toast.error('Cut % must be between 1 and 100'); return; }
-    if (editingVendor) { updateVendor(editingVendor, vendorName.trim(), cut, undefined, applyExisting); toast.success('Vendor updated'); }
+    if (editingVendor) { updateVendor(editingVendor, vendorName.trim(), cut, undefined,
+        applyExisting && cut !== state.vendors.find(v => v.id === editingVendor)?.cutPercent); toast.success('Vendor updated'); }
     else { addVendor(vendorName.trim(), cut); toast.success('Vendor added'); }
     setShowVendorSheet(false);
   };
 
   const vendorEarnings = useMemo(() => {
     const map: Record<string, { total: number; cut: number; count: number }> = {};
+    // Include bills whose vendor has been deleted: their commission is in the
+    // month's total, so the rows must show it too or they won't add up.
     monthBills.forEach(b => {
-      const v = getVendor(b.vendorId);
-      if (!v) return;
       if (!map[b.vendorId]) map[b.vendorId] = { total: 0, cut: 0, count: 0 };
       map[b.vendorId].total += b.amount;
       map[b.vendorId].cut += cutFor(b);
@@ -256,6 +258,25 @@ export function HomeDashboard() {
               </motion.div>
             );
           })}
+          {Object.entries(vendorEarnings)
+            .filter(([id]) => !state.vendors.some(v => v.id === id))
+            .map(([id, ve]) => {
+              const sample = monthBills.find(b => b.vendorId === id)!;
+              return (
+                <div key={id} className="rounded-xl px-4 py-3 flex items-center gap-3"
+                  style={{ background: 'var(--bg-card)', boxShadow: '0 1px 3px rgba(26,24,22,0.05)', opacity: 0.8 }}>
+                  <div className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
+                    style={{ background: 'var(--bg-secondary)', color: 'var(--text-muted)', fontSize: 14, fontWeight: 700 }}>×</div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-[var(--text-primary)] truncate" style={{ fontSize: 15, fontWeight: 600 }}>
+                      {vendorNameFor(sample, state.vendors)} <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>(deleted)</span>
+                    </p>
+                    <p className="text-[var(--text-muted)]" style={{ fontSize: 13 }}>{ve.count} bills · {formatShort(ve.total)}</p>
+                  </div>
+                  <span className="text-[#5C9A6F] flex-shrink-0" style={{ fontSize: 14, fontWeight: 700 }}>+{formatShort(Math.round(ve.cut))}</span>
+                </div>
+              );
+            })}
         </div>
       </div>
 

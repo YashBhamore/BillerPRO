@@ -8,7 +8,7 @@ import {
 import {
   type Bill, type Vendor, type BackupData,
   localMonthStr, billCut, sumAmount, sumCut, withSnapshots, normalizeStoredBill,
-  mergeById, newId, BACKUP_MARKER,
+  mergeById, mergeNewest, newId, BACKUP_MARKER,
 } from './ledger';
 import { readStored, upgradeStoredData, repairProfile } from './persistence';
 
@@ -104,6 +104,10 @@ function loadState(): AppState {
     vendors,
     bills,
     user: repairProfile(saved.user, setupName),
+    // Until 3 Mar 2026 the Upload screen took a Claude API key and it was
+    // persisted here in plain text. Nothing uses it now; clear it so the next
+    // save removes it from the phone.
+    claudeApiKey: '',
     isLoggedIn: false,
     activeTab: 'home',
     // Always open on the current month; saving a bill moves the view to that
@@ -126,7 +130,6 @@ export function pickPersistable(state: AppState) {
     monthlyTarget: state.monthlyTarget,
     selectedMonth: state.selectedMonth,
     theme: state.theme,
-    claudeApiKey: state.claudeApiKey,
     driveClientId: state.driveClientId,
     driveStatus: {
       connected: state.driveStatus.connected,
@@ -244,6 +247,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const drive = () => (stateRef.current.driveStatus.connected ? stateRef.current.driveStatus : null);
 
+  // Drive operations for the same bill must not overlap: an Undo straight
+  // after a delete could otherwise write the file and then have the delete
+  // remove it, leaving the bill on this phone only.
+  const billQueue = useRef(new Map<string, Promise<void>>());
+  const queueBillOp = (id: string, op: () => Promise<void>) => {
+    const prev = billQueue.current.get(id) ?? Promise.resolve();
+    const next = prev.catch(() => {}).then(op);
+    billQueue.current.set(id, next);
+    next.finally(() => { if (billQueue.current.get(id) === next) billQueue.current.delete(id); });
+    return next;
+  };
+
   // ── Auth ──────────────────────────────────────────────────────────────────
   // Unlocks the app. Deliberately does not touch the profile — it used to be
   // called as login('user', 'pin') and overwrote the saved name every time.
@@ -310,7 +325,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // ── Bills ─────────────────────────────────────────────────────────────────
   const syncBill = (bill: Bill) => {
     const ds = drive();
-    if (ds?.billsFolderId) driveSync(() => saveBillToDrive(bill, ds.billsFolderId!));
+    if (ds?.billsFolderId) driveSync(() => queueBillOp(bill.id, () => saveBillToDrive(bill, ds.billsFolderId!)));
   };
 
   const addBill = useCallback((input: Omit<Bill, 'id'>): Bill => {
@@ -332,7 +347,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const s = stateRef.current;
     const current = s.bills.find(b => b.id === id);
     if (!current) return null;
-    let next: Bill = { ...current, ...patch };
+    let next: Bill = { ...current, ...patch, updatedAt: new Date().toISOString() };
     if (patch.vendorId && patch.vendorId !== current.vendorId) {
       // Moving a bill to another vendor takes that vendor's rate, unless the
       // edit set a rate explicitly.
@@ -348,7 +363,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const removed = stateRef.current.bills.find(b => b.id === id) ?? null;
     setState(prev => ({ ...prev, bills: prev.bills.filter(b => b.id !== id) }));
     const ds = drive();
-    if (ds?.billsFolderId) driveSync(() => deleteBillFromDrive(id, ds.billsFolderId!));
+    if (ds?.billsFolderId) driveSync(() => queueBillOp(id, () => deleteBillFromDrive(id, ds.billsFolderId!)));
     return removed;
   }, [driveSync]);
 
@@ -423,14 +438,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       const data = await loadAllFromDrive(s.driveClientId, s.driveStatus);
       if (!data) throw new Error('No data found on Drive');
-      const driveBills = (data.bills as any[]).map(({ _savedAt, ...b }) => normalizeStoredBill(b));
+      const driveBills = (data.bills as any[]).map(({ _savedAt, ...b }) =>
+        normalizeStoredBill({ ...b, updatedAt: b.updatedAt || _savedAt }));
+      const stamp = (b: Bill) => b.updatedAt || b.createdAt || '';
 
       setState(prev => {
         const vendors = mergeById(prev.vendors, data.vendors as Vendor[]).merged;
         return {
           ...prev,
           vendors,
-          bills: withSnapshots(mergeById(prev.bills, driveBills).merged, vendors),
+          // Newest copy wins for bills on both sides, so an edit made on
+          // another device arrives here. Deletes do not propagate through
+          // Drive (there is no record of them); cloud sync handles that.
+          bills: withSnapshots(mergeNewest(prev.bills, driveBills, stamp), vendors),
           monthlyTarget: prev.monthlyTarget || data.settings?.monthlyTarget || 0,
           user: data.settings?.user ? { ...prev.user, ...definedOnly(data.settings.user) } : prev.user,
           driveStatus: { ...prev.driveStatus, syncing: false, lastSync: new Date().toISOString() },
