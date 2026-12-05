@@ -19,6 +19,8 @@ import PdfWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?worker';
 // needs a URL rather than a Worker constructor.
 import tesseractWorkerUrl from 'tesseract.js/dist/worker.min.js?url';
 
+const hasTouchCamera = typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+
 type Stage = 'upload' | 'extracting' | 'processing' | 'review' | 'duplicate';
 type Confidence = 'high' | 'medium' | 'low';
 
@@ -515,10 +517,14 @@ export function UploadBill() {
               <div style={{ flex: 1, height: 1, background: 'var(--border)' }} />
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            {/* Phones open the camera straight away (capture="environment").
+                Computers ignore that and show the file picker, so a Camera
+                button there only duplicated Choose File: shown on touch
+                screens only. */}
+            <div style={{ display: 'grid', gridTemplateColumns: hasTouchCamera ? '1fr 1fr' : '1fr', gap: 12 }}>
               {[
                 { label: 'Choose File', sub: 'PDF or image', icon: FolderOpen, color: '#D97757', bg: '#FDF5F0', action: () => fileInputRef.current?.click() },
-                { label: 'Camera', sub: 'Photo of bill', icon: Camera, color: '#5C9A6F', bg: '#EEF5F0', action: () => cameraInputRef.current?.click() },
+                ...(hasTouchCamera ? [{ label: 'Camera', sub: 'Photo of bill', icon: Camera, color: '#5C9A6F', bg: '#EEF5F0', action: () => cameraInputRef.current?.click() }] : []),
               ].map(item => (
                 <button key={item.label} onClick={item.action}
                   style={{
