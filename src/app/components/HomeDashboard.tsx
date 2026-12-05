@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Pencil, X, Users, IndianRupee, Percent, TrendingUp, LogOut } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { Portal } from './Portal';
 import { useApp, localMonthStr } from '../store';
 import { CircularProgress } from './CircularProgress';
 import { CountUp } from './CountUp';
@@ -327,7 +328,7 @@ export function HomeDashboard() {
       </div>
 
       {/* Vendor Add/Edit Bottom Sheet */}
-      <AnimatePresence>
+      <Portal><AnimatePresence>
         {showVendorSheet && (
           <>
             <motion.div
@@ -356,7 +357,7 @@ export function HomeDashboard() {
               <div className="flex justify-center pt-3 pb-1">
                 <div className="w-10 h-1 rounded-full bg-[var(--border)]" />
               </div>
-              <div className="px-6" style={{ paddingBottom: 'max(80px, calc(72px + env(safe-area-inset-bottom)))' }}>
+              <div className="px-6" style={{ paddingBottom: 'max(28px, calc(20px + env(safe-area-inset-bottom)))' }}>
                 <div className="flex items-center justify-between mb-5">
                   <h3 className="text-[var(--text-primary)]" style={{ fontSize: 20, fontWeight: 700 }}>
                     {editingVendor ? 'Edit Vendor' : 'Add Vendor'}
@@ -411,7 +412,7 @@ export function HomeDashboard() {
             </div>
           </>
         )}
-      </AnimatePresence>
+      </AnimatePresence></Portal>
     </div>
   );
 }

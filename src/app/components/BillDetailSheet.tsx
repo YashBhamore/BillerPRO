@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { Portal } from './Portal';
 import { Pencil, Trash2, X, AlertTriangle } from 'lucide-react';
 import { toast } from 'sonner';
 import { useApp } from '../store';
@@ -113,7 +114,7 @@ export function BillDetailSheet({ billId, onClose }: { billId: string | null; on
   const lbl: React.CSSProperties = { display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--text-muted)', margin: '0 0 5px' };
 
   return (
-    <AnimatePresence>
+    <Portal><AnimatePresence>
       <motion.div key="bd-scrim" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
         className="fixed inset-0 bg-black/30 backdrop-blur-sm z-50" onClick={onClose} />
       <motion.div key="bd-sheet" role="dialog" aria-modal="true" aria-label="Bill details"
@@ -258,6 +259,6 @@ export function BillDetailSheet({ billId, onClose }: { billId: string | null; on
           )}
         </div>
       </motion.div>
-    </AnimatePresence>
+    </AnimatePresence></Portal>
   );
 }

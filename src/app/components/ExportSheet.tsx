@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { Portal } from './Portal';
 import { X, Share2, Download, CalendarDays, FileSpreadsheet } from 'lucide-react';
 import { toast } from 'sonner';
 import { useApp } from '../store';
@@ -108,7 +109,7 @@ export function ExportSheet({ open, onClose, initialVendorId, initialPreset, ini
   };
 
   return (
-    <AnimatePresence>
+    <Portal><AnimatePresence>
       {open && (
         <>
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}
@@ -232,6 +233,6 @@ export function ExportSheet({ open, onClose, initialVendorId, initialPreset, ini
           </div>
         </>
       )}
-    </AnimatePresence>
+    </AnimatePresence></Portal>
   );
 }

@@ -6,6 +6,7 @@ import {
   CheckCircle2, AlertCircle, FolderOpen, Pencil, Trash2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { Portal } from './Portal';
 import { toast } from 'sonner';
 import { exportBackupJSON, parseBackupJSON } from '../store';
 import { ExportSheet } from './ExportSheet';
@@ -528,7 +529,7 @@ export function SettingsScreen() {
       {/* ════════════════════════════════════════════════════════════════════ */}
 
       {/* ── DELETE CONFIRM MODAL ──────────────────────────────────────────── */}
-      <AnimatePresence>
+      <Portal><AnimatePresence>
         {showDeleteConfirm && (
           <>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -574,12 +575,12 @@ export function SettingsScreen() {
             </div>
           </>
         )}
-      </AnimatePresence>
+      </AnimatePresence></Portal>
 
       <ExportSheet open={showExport} onClose={() => setShowExport(false)} />
 
       {/* ── ADD / EDIT VENDOR SHEET ───────────────────────────────────────── */}
-      <AnimatePresence>
+      <Portal><AnimatePresence>
         {showVendorSheet && (
           <>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -597,7 +598,7 @@ export function SettingsScreen() {
                   boxShadow: '0 -8px 30px rgba(26,24,22,0.12)',
                   // Extra bottom padding to clear the nav bar + device home indicator
                   padding: '20px 24px 48px',
-                  paddingBottom: 'max(88px, calc(80px + env(safe-area-inset-bottom)))',
+                  paddingBottom: 'max(28px, calc(20px + env(safe-area-inset-bottom)))',
                   pointerEvents: 'all',
                 }}>
                 <div style={{ width: 40, height: 4, borderRadius: 9999, background: 'var(--border)', margin: '0 auto 18px' }} />
@@ -640,7 +641,7 @@ export function SettingsScreen() {
             </div>
           </>
         )}
-      </AnimatePresence>
+      </AnimatePresence></Portal>
 
     </div>
   );

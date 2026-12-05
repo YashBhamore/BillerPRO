@@ -53,7 +53,6 @@ export function Layout() {
         flex: 1,
         overflowY: 'auto',
         overflowX: 'hidden',
-        WebkitOverflowScrolling: 'touch',
         minHeight: 0,
       }}>
         <AnimatePresence mode="wait">

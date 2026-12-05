@@ -3,6 +3,7 @@ import { useApp, localDateStr, localMonthStr } from '../store';
 import { MONTH_ABBR, vendorNameFor, daysInMonth } from '../ledger';
 import { ExportSheet } from './ExportSheet';
 import { motion, AnimatePresence } from 'motion/react';
+import { Portal } from './Portal';
 import { TrendingUp, Trophy, Calendar, Receipt, Filter, X, Share2 } from 'lucide-react';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
@@ -404,7 +405,7 @@ export function Analytics() {
       </motion.div>
 
       {/* ── FILTER BOTTOM SHEET ─────────────────────────────────────────────── */}
-      <AnimatePresence>
+      <Portal><AnimatePresence>
         {showFilter && (
           <>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
@@ -495,7 +496,7 @@ export function Analytics() {
             </div>
           </>
         )}
-      </AnimatePresence>
+      </AnimatePresence></Portal>
       {/* Export exactly what is on screen: same vendor, same dates */}
       {(() => {
         const [y, m] = state.selectedMonth.split('-').map(Number);
