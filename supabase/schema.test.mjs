@@ -58,7 +58,14 @@ assert.equal(refused.length, 1, 'an older edit cannot resurrect a newer delete')
 assert.deepEqual(await a.push([row('b2', '2026-12-03T00:00:00.000Z', { amount: 8 })]), [], 'a newer edit can');
 
 // server_at is the server's clock and moves forward on every write.
+// PGlite's clock (WASM) can be millisecond-coarse, so two back-to-back writes
+// may share a timestamp here; pause so this checks ordering, not clock
+// precision. (Real Postgres is microsecond; the sync engine also re-reads
+// equal timestamps and drops duplicates, so ties are harmless.)
+const tick = () => new Promise(r => setTimeout(r, 15));
+await tick();
 const before = (await a.pull(null, 100)).find(r => r.id === 'b3').server_at;
+await tick();
 await a.push([row('b3', '2026-12-05T00:00:00.000Z', { amount: 9 })]);
 const after = (await a.pull(null, 100)).find(r => r.id === 'b3').server_at;
 assert.ok(after > before, 'server_at advances on update');
