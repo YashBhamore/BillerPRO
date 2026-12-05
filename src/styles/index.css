@@ -9,3 +9,6 @@
 /* Behind the pinned #root (e.g. under the iPhone home indicator): same
    colour as the app, in light and dark mode. */
 html, body { background: var(--bg, #FAF9F6); }
+
+/* Tab bar hides while the on-screen keyboard is open (keyboardShell.ts). */
+#root.kb-open nav { display: none !important; }  /* beats the inline display:flex */

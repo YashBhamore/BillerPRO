@@ -121,7 +121,7 @@ export function BillDetailSheet({ billId, onClose }: { billId: string | null; on
         initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
         transition={{ type: 'spring', damping: 30, stiffness: 300 }}
         className="fixed bottom-0 left-0 right-0 rounded-t-3xl z-50 overflow-y-auto"
-        style={{ background: 'var(--bg-card)', boxShadow: '0 -8px 30px rgba(26,24,22,0.1)', maxHeight: '88vh', maxWidth: 430, margin: '0 auto' }}>
+        style={{ background: 'var(--bg-card)', boxShadow: '0 -8px 30px rgba(26,24,22,0.1)', maxHeight: 'calc(88vh - var(--kb, 0px))', maxWidth: 430, margin: '0 auto', bottom: 'var(--kb, 0px)' }}>
         <div className="flex justify-center pt-3 pb-1"><div className="w-10 h-1 rounded-full bg-[var(--border)]" /></div>
         <div className="px-6" style={{ paddingBottom: 'max(28px, calc(20px + env(safe-area-inset-bottom)))' }}>
           <div className="flex items-center justify-between mb-4">

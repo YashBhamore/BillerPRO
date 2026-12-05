@@ -411,10 +411,10 @@ export function Analytics() {
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
               onClick={() => setShowFilter(false)}
               style={{ position: 'fixed', inset: 0, background: 'rgba(26,24,22,0.4)', zIndex: 100 }} />
-            <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 101, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
+            <div style={{ position: 'fixed', bottom: 'var(--kb, 0px)', left: 0, right: 0, zIndex: 101, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
               <motion.div initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
                 transition={{ type: 'spring', damping: 28, stiffness: 300 }}
-                style={{ width: '100%', maxWidth: 430, borderRadius: '22px 22px 0 0', background: 'var(--bg-card, #FFFFFF)', boxShadow: '0 -8px 30px rgba(26,24,22,0.12)', padding: '20px 24px', paddingBottom: 'max(32px, calc(32px + env(safe-area-inset-bottom)))', pointerEvents: 'all', maxHeight: '85vh', overflowY: 'auto' }}>
+                style={{ width: '100%', maxWidth: 430, borderRadius: '22px 22px 0 0', background: 'var(--bg-card, #FFFFFF)', boxShadow: '0 -8px 30px rgba(26,24,22,0.12)', padding: '20px 24px', paddingBottom: 'max(32px, calc(32px + env(safe-area-inset-bottom)))', pointerEvents: 'all', maxHeight: 'calc(85vh - var(--kb, 0px))', overflowY: 'auto' }}>
 
                 <div style={{ width: 40, height: 4, borderRadius: 9999, background: 'var(--border, #E8E2D9)', margin: '0 auto 18px' }} />
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
@@ -461,12 +461,12 @@ export function Analytics() {
                     <div>
                       <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted, #8B8579)', display: 'block', marginBottom: 5 }}>FROM</label>
                       <input type="date" value={customFrom} onChange={e => setCustomFrom(e.target.value)}
-                        style={{ width: '100%', padding: '10px', borderRadius: 10, fontSize: 14, background: 'var(--bg-secondary, #F5F0EB)', border: '1px solid var(--border, #E8E2D9)', outline: 'none', color: 'var(--text-primary, #1A1816)', boxSizing: 'border-box' }} />
+                        style={{ width: '100%', padding: '10px', borderRadius: 10, fontSize: 16, background: 'var(--bg-secondary, #F5F0EB)', border: '1px solid var(--border, #E8E2D9)', outline: 'none', color: 'var(--text-primary, #1A1816)', boxSizing: 'border-box' }} />
                     </div>
                     <div>
                       <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-muted, #8B8579)', display: 'block', marginBottom: 5 }}>TO</label>
                       <input type="date" value={customTo} onChange={e => setCustomTo(e.target.value)}
-                        style={{ width: '100%', padding: '10px', borderRadius: 10, fontSize: 14, background: 'var(--bg-secondary, #F5F0EB)', border: '1px solid var(--border, #E8E2D9)', outline: 'none', color: 'var(--text-primary, #1A1816)', boxSizing: 'border-box' }} />
+                        style={{ width: '100%', padding: '10px', borderRadius: 10, fontSize: 16, background: 'var(--bg-secondary, #F5F0EB)', border: '1px solid var(--border, #E8E2D9)', outline: 'none', color: 'var(--text-primary, #1A1816)', boxSizing: 'border-box' }} />
                     </div>
                   </motion.div>
                 )}

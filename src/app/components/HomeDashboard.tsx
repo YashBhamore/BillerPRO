@@ -339,7 +339,7 @@ export function HomeDashboard() {
               onClick={() => setShowVendorSheet(false)}
             />
             {/* Centering wrapper — separate from animated element so transforms don't conflict */}
-            <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 50, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
+            <div style={{ position: 'fixed', bottom: 'var(--kb, 0px)', left: 0, right: 0, zIndex: 50, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
             <motion.div
               initial={{ y: '100%' }}
               animate={{ y: 0 }}
@@ -352,6 +352,7 @@ export function HomeDashboard() {
                 background: 'var(--bg-card)',
                 boxShadow: '0 -4px 20px rgba(26,24,22,0.08)',
                 pointerEvents: 'all',
+                maxHeight: 'calc(88vh - var(--kb, 0px))', overflowY: 'auto',
               }}
             >
               <div className="flex justify-center pt-3 pb-1">

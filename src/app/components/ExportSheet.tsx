@@ -104,7 +104,7 @@ export function ExportSheet({ open, onClose, initialVendorId, initialPreset, ini
   });
   const label: React.CSSProperties = { fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.06em', margin: '0 0 8px' };
   const dateInput: React.CSSProperties = {
-    width: '100%', padding: '11px 12px', borderRadius: 11, fontSize: 15, boxSizing: 'border-box',
+    width: '100%', padding: '11px 12px', borderRadius: 11, fontSize: 16, boxSizing: 'border-box',
     background: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'var(--text-primary)', outline: 'none',
   };
 
@@ -114,14 +114,14 @@ export function ExportSheet({ open, onClose, initialVendorId, initialPreset, ini
         <>
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}
             style={{ position: 'fixed', inset: 0, background: 'rgba(26,24,22,0.4)', backdropFilter: 'blur(2px)', zIndex: 100 }} />
-          <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 101, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
+          <div style={{ position: 'fixed', bottom: 'var(--kb, 0px)', left: 0, right: 0, zIndex: 101, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
             <motion.div
               role="dialog" aria-modal="true" aria-label="Create statement"
               initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
               transition={{ type: 'spring', damping: 28, stiffness: 300 }}
               style={{
                 width: '100%', maxWidth: 430, borderRadius: '22px 22px 0 0', background: 'var(--bg-card)',
-                boxShadow: '0 -8px 30px rgba(26,24,22,0.12)', pointerEvents: 'all', overflowY: 'auto', maxHeight: '90vh',
+                boxShadow: '0 -8px 30px rgba(26,24,22,0.12)', pointerEvents: 'all', overflowY: 'auto', maxHeight: 'calc(90vh - var(--kb, 0px))',
                 padding: '18px 20px', paddingBottom: 'max(28px, calc(20px + env(safe-area-inset-bottom)))',
               }}>
               <div style={{ width: 40, height: 4, borderRadius: 9999, background: 'var(--border)', margin: '0 auto 16px' }} />

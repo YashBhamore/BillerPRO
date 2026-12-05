@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useKeyboardShell } from './keyboardShell';
 import { AppProvider, useApp } from './store';
 import { Toaster } from 'sonner';
 import { LoginPage } from './components/LoginPage';
@@ -66,6 +67,7 @@ function AppContent() {
 }
 
 export default function App() {
+  useKeyboardShell();
   return (
     <ErrorBoundary>
     <AppProvider>

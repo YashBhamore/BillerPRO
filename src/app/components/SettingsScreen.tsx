@@ -587,7 +587,7 @@ export function SettingsScreen() {
               onClick={() => setShowVendorSheet(false)}
               style={{ position: 'fixed', inset: 0, background: 'rgba(26,24,22,0.4)', backdropFilter: 'blur(2px)', zIndex: 100 }} />
             {/* Two-layer: outer centers, inner animates — same fix as HomeDashboard */}
-            <div style={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 101, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
+            <div style={{ position: 'fixed', bottom: 'var(--kb, 0px)', left: 0, right: 0, zIndex: 101, display: 'flex', justifyContent: 'center', pointerEvents: 'none' }}>
               <motion.div
                 initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
                 transition={{ type: 'spring', damping: 28, stiffness: 300 }}
@@ -600,6 +600,7 @@ export function SettingsScreen() {
                   padding: '20px 24px 48px',
                   paddingBottom: 'max(28px, calc(20px + env(safe-area-inset-bottom)))',
                   pointerEvents: 'all',
+                  maxHeight: 'calc(88vh - var(--kb, 0px))', overflowY: 'auto',
                 }}>
                 <div style={{ width: 40, height: 4, borderRadius: 9999, background: 'var(--border)', margin: '0 auto 18px' }} />
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 }}>
