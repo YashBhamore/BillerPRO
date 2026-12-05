@@ -65,7 +65,7 @@ export function useCloudSync<S extends SyncedState>(
         const firstTime = !stateRef.current.cloud.lastSyncAt;
         const r = await syncOnce(io, supabaseBackend(sb));
         setStatus(s => ({ ...s, error: null, tooBig: r.tooBig }));
-        if (firstTime) toast.success(`Cloud backup is on — ${stateRef.current.bills.length} bills saved to your account`);
+        if (firstTime) { const n = stateRef.current.bills.length; toast.success(`Cloud backup is on — ${n} bill${n === 1 ? '' : 's'} saved to your account`); }
         else if (manual) toast.success('Synced');
       } while (again.current);
     } catch (err: any) {

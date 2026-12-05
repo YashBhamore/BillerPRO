@@ -142,7 +142,7 @@ export function SettingsScreen() {
             <>
               <p style={{ fontSize: 13, color: '#5C9A6F', margin: '0 0 12px', fontWeight: 500, overflowWrap: 'anywhere' }}>● {cloud.status.email}</p>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '10px 12px', borderRadius: 12, background: 'var(--bg-secondary)', marginBottom: 10 }}>
-                <p style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', margin: 0 }}>{state.bills.length} bills · {state.vendors.length} vendors</p>
+                <p style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', margin: 0 }}>{state.bills.length} bill{state.bills.length === 1 ? '' : 's'} · {state.vendors.length} vendor{state.vendors.length === 1 ? '' : 's'}</p>
                 {cloud.status.syncing
                   ? <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: '#D97757', fontSize: 11 }}>
                       <Loader2 style={{ width: 13, height: 13, animation: 'spin 1s linear infinite' }} /> Syncing…

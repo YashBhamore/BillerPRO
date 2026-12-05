@@ -12,9 +12,11 @@ import { emptyBook, link, observe, syncOnce, readBook, fp, PAGE } from './cloudS
 
 const DAD = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const OTHER = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const THIRD = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const db = await freshDb();
 await addUser(db, DAD);
 await addUser(db, OTHER);
+await addUser(db, THIRD);
 
 // One clock shared by all phones, a second per tick, so "later" is unambiguous.
 let tick = Date.parse('2026-12-05T10:00:00.000Z');
@@ -220,6 +222,58 @@ assert.equal(r.tooBig, 1);
 assert.ok(huge.data.bills.some(b => b.id === 'b_huge'), 'still on the phone');
 big2.edit(d => d); await big2.sync();
 assert.ok(big2.data.bills.some(b => b.id === 'b_ok') && !big2.data.bills.some(b => b.id === 'b_huge'));
+
+// ── 11b. Same vendor typed on a new phone before signing in: merged ───────
+// (Found in a real test: the new phone ended up with "F&F Decor 8%" twice.)
+const empty = { bills: [], vendors: [], user: { name: '', email: '', businessName: '' }, monthlyTarget: 0 };
+const ffOld = { id: 'v_ff', name: 'F & F DECOR', cutPercent: 8, color: '#5C9A6F' };
+const oldPh = phone({ ...empty, vendors: [ffOld], bills: [bill('b_old', 380, { vendorId: 'v_ff', vendorName: 'F & F DECOR', cutPercent: 8 })] }, THIRD);
+await oldPh.sync();
+const newPh = phone({ ...empty,
+  vendors: [{ id: 'v_dup', name: 'F&F Decor', cutPercent: 8, color: '#D97757' },
+            { id: 'v_ff12', name: 'F & F DECOR', cutPercent: 12, color: '#D97757' }],
+  bills: [bill('b_new', 1000, { vendorId: 'v_dup', vendorName: 'F&F Decor', cutPercent: 8, createdAt: now() })] }, THIRD);
+await newPh.sync();
+assert.deepEqual(newPh.data.vendors.map(v => v.id).sort(), ['v_ff', 'v_ff12'], 'same name + rate merged into the account\'s vendor; different rate kept');
+assert.equal(newPh.data.bills.find(b => b.id === 'b_new').vendorId, 'v_ff', 'its bill moved to the surviving vendor');
+assert.equal(newPh.data.bills.find(b => b.id === 'b_new').cutPercent, 8, 'and keeps the rate it was saved with');
+assert.ok(newPh.data.bills.some(b => b.id === 'b_old'), 'and the account\'s bills arrived');
+const serverVendors = async uid => (await pgBackend(db, uid).pull(null, 100)).filter(r => r.kind === 'vendor' && !r.deleted).map(r => r.id).sort();
+assert.deepEqual(await serverVendors(THIRD), ['v_ff', 'v_ff12'], 'the duplicate never reached the server');
+await oldPh.sync();
+sameRecords(oldPh.data, newPh.data);
+
+// Both phones add the same vendor while apart: one survives on both.
+oldPh.edit(d => ({ ...d, vendors: [...d.vendors, { id: 'v_g1', name: 'Ganesh Traders', cutPercent: 5, color: '#000' }],
+  bills: [bill('b_g1', 50, { vendorId: 'v_g1', cutPercent: 5, createdAt: now() }), ...d.bills] }));
+newPh.edit(d => ({ ...d, vendors: [...d.vendors, { id: 'v_g2', name: 'GANESH TRADERS', cutPercent: 5, color: '#000' }],
+  bills: [bill('b_g2', 60, { vendorId: 'v_g2', cutPercent: 5, createdAt: now() }), ...d.bills] }));
+await oldPh.sync(); await newPh.sync(); await oldPh.sync();
+for (const p of [oldPh, newPh]) {
+  assert.equal(p.data.vendors.filter(v => /ganesh/i.test(v.name)).length, 1, 'one Ganesh Traders on each phone');
+  assert.ok(p.data.bills.filter(b => ['b_g1', 'b_g2'].includes(b.id)).every(b => b.vendorId === 'v_g1'), 'both bills under it');
+}
+sameRecords(oldPh.data, newPh.data);
+
+// Duplicates that both reached the server earlier (as in that real test)
+// are cleaned up too: smaller id kept, bills moved, the other deleted.
+await pgBackend(db, THIRD).push([
+  { kind: 'vendor', id: 'v_z9', data: { id: 'v_z9', name: 'Om Sales', cutPercent: 4, color: '#000' }, updated_at: now() },
+  { kind: 'vendor', id: 'v_a1', data: { id: 'v_a1', name: 'OM SALES', cutPercent: 4, color: '#000' }, updated_at: now() },
+  { kind: 'bill', id: 'b_om', data: bill('b_om', 70, { vendorId: 'v_z9', cutPercent: 4 }), updated_at: now() },
+]);
+await newPh.sync(); await oldPh.sync();
+for (const p of [oldPh, newPh]) {
+  assert.deepEqual(p.data.vendors.filter(v => /om sales/i.test(v.name)).map(v => v.id), ['v_a1']);
+  assert.equal(p.data.bills.find(b => b.id === 'b_om').vendorId, 'v_a1');
+}
+assert.ok(!(await serverVendors(THIRD)).includes('v_z9'), 'server copy of the duplicate deleted');
+sameRecords(oldPh.data, newPh.data);
+
+// Hindi-only names must not all collapse into one group.
+const hindi = phone({ ...empty, vendors: [{ id: 'h1', name: 'गणेश', cutPercent: 5, color: '#000' }, { id: 'h2', name: 'महेश', cutPercent: 5, color: '#000' }] }, THIRD);
+await hindi.sync();
+assert.ok(['h1', 'h2'].every(id => hindi.data.vendors.some(v => v.id === id)), 'different non-Latin names stay separate');
 
 // ── 12. Bookkeeping survives storage and rejects garbage ────────────────────
 assert.deepEqual(readBook(JSON.parse(JSON.stringify(dad.book))), dad.book);

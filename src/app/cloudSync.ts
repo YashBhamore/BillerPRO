@@ -15,7 +15,7 @@
 // The tests in cloudSync.test.mjs run this against the real SQL in
 // supabase/schema.sql (Postgres in WASM), with two simulated phones.
 // ─────────────────────────────────────────────────────────────────────────────
-import { type Bill, type Vendor, normalizeStoredBill, sanitizeImportedVendor } from './ledger.ts';
+import { type Bill, type Vendor, normalizeStoredBill, normalizeName, sanitizeImportedVendor } from './ledger.ts';
 
 export interface SyncData {
   bills: Bill[];
@@ -280,6 +280,7 @@ export function applyRows(d: SyncData, book: CloudBook, rows: Row[], now: string
   const hadBill = new Set(d.bills.map(b => b.id));
   const freshIds: string[] = [];
   let dataChanged = false;
+  let sawVendor = false;
 
   const current = (kind: Kind, id: string): any =>
     kind === 'bill' ? bills.get(id) : kind === 'vendor' ? vendors.get(id) : profile;
@@ -292,6 +293,7 @@ export function applyRows(d: SyncData, book: CloudBook, rows: Row[], now: string
     if (!row.deleted && !rec) continue;                       // unreadable: leave this phone's copy alone
     if (row.deleted && row.kind === 'profile') continue;      // the profile is never deleted
 
+    if (row.kind === 'vendor' && rec) sawVendor = true;
     const local = current(row.kind, row.id);
     const localFp = local ? fp(local) : null;
     const rowFp = rec ? fp(rec) : null;
@@ -325,6 +327,32 @@ export function applyRows(d: SyncData, book: CloudBook, rows: Row[], now: string
     } else {
       profile = rec;
       profileChanged = true;
+    }
+  }
+
+  // Same vendor added on two phones (typically: vendors typed on a new phone
+  // before signing in) arrives as two vendors with different ids. Same name
+  // and same rate means same vendor: keep one, move the other's bills to it.
+  // Keep the one the server already had, so old bills stay where they are;
+  // between two the server has, the smaller id, so every phone picks the same.
+  // A different rate is never merged: that could change how new bills are
+  // charged without anyone deciding it.
+  if (sawVendor) {
+    const groups = new Map<string, Vendor[]>();
+    for (const v of vendors.values()) {
+      const g = `${normalizeName(v.name) || v.name.trim().toLowerCase()}|${v.cutPercent}`;
+      groups.set(g, [...(groups.get(g) || []), v]);
+    }
+    const moveTo = new Map<string, string>();
+    for (const g of groups.values()) {
+      if (g.length < 2) continue;
+      const serverHas = (v: Vendor) => (has(known, keyOf('vendor', v.id)) ? 0 : 1);
+      g.sort((a, b) => serverHas(a) - serverHas(b) || (a.id < b.id ? -1 : 1));
+      for (const v of g.slice(1)) { vendors.delete(v.id); moveTo.set(v.id, g[0].id); }
+    }
+    if (moveTo.size) {
+      for (const [id, b] of bills) if (moveTo.has(b.vendorId)) bills.set(id, { ...b, vendorId: moveTo.get(b.vendorId)! });
+      dataChanged = true;
     }
   }
 
@@ -365,23 +393,9 @@ export async function syncOnce(io: SyncIO, backend: Backend) {
   io.update((d, b) => ({ data: d, book: observe(d, b, io.now()) }));
   if (!io.read().book.userId) throw new Error('Not linked to an account');
 
-  // Push. `done` makes this safe even if read() lags behind update() (React
-  // applies state on its next render).
-  let pushed = 0, tooBig = 0;
-  const done = new Set<string>();
-  for (;;) {
-    const { data, book } = io.read();
-    const out = outbox(data, book, 500, done);
-    tooBig = out.tooBig;
-    if (!out.rows.length) break;
-    const refused = await backend.push(out.rows);
-    const now = io.now();
-    io.update((d, b) => applyRows(d, markPushed(b, out.sent), Array.isArray(refused) ? refused : [], now));
-    out.sent.forEach(s => done.add(s.k));
-    pushed += out.rows.length;
-  }
-
-  // Pull, oldest first, page by page.
+  // Pull first, oldest first, page by page. On a new phone this brings the
+  // account's vendors in before this phone uploads its own (see the merge in
+  // applyRows), so a vendor typed before signing in is not uploaded twice.
   const start = io.read().book.cursor;
   let since = start ? iso(Math.max(0, toMs(start) - OVERLAP_MS)) : null;
   let cursor = start;
@@ -406,7 +420,27 @@ export async function syncOnce(io: SyncIO, backend: Backend) {
     since = last!;
   }
 
+  io.update((d, b) => ({ data: d, book: { ...b, cursor } }));
+
+  // Then push (noticing first anything the pull changed, e.g. merged vendors).
+  // `done` makes this safe even if read() lags behind update() (React
+  // applies state on its next render).
+  io.update((d, b) => ({ data: d, book: observe(d, b, io.now()) }));
+  let pushed = 0, tooBig = 0;
+  const done = new Set<string>();
+  for (;;) {
+    const { data, book } = io.read();
+    const out = outbox(data, book, 500, done);
+    tooBig = out.tooBig;
+    if (!out.rows.length) break;
+    const refused = await backend.push(out.rows);
+    const now = io.now();
+    io.update((d, b) => applyRows(d, markPushed(b, out.sent), Array.isArray(refused) ? refused : [], now));
+    out.sent.forEach(s => done.add(s.k));
+    pushed += out.rows.length;
+  }
+
   const at = io.now();
-  io.update((d, b) => ({ data: d, book: { ...b, cursor, lastSyncAt: at } }));
+  io.update((d, b) => ({ data: d, book: { ...b, lastSyncAt: at } }));
   return { pushed, pulled, tooBig };
 }
