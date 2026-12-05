@@ -30,7 +30,7 @@ const wb1 = roundTrip(statementWorkbook(one, opts));
 assert.deepEqual(wb1.SheetNames, ['RELAX'], 'one vendor, one sheet — nobody else in the file');
 const r1 = rowsOf(wb1, 'RELAX');
 const flat1 = JSON.stringify(r1);
-assert.ok(flat1.includes('Period: Oct – Dec 2026'));
+assert.ok(flat1.includes('Period: Oct to Dec 2026'));
 assert.ok(flat1.includes('Prepared by: Decor Co'));
 assert.ok(flat1.includes('Commission rate: varies by bill (10%, 12%)'), 'a mid-period rate change is disclosed, not hidden');
 for (const gone of ['Mahesh', 'Closed Shop', 'Before', '99999']) assert.ok(!flat1.includes(gone), `must not contain ${gone}`);

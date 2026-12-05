@@ -57,9 +57,9 @@ function header(title: string, stmt: Statement, generatedOn: string, preparedBy?
 
 function vendorSheet(group: VendorTotal, lines: StatementLine[], stmt: Statement, generatedOn: string, preparedBy?: string) {
   const rows: any[][] = [
-    ...header(`${group.vendorName} — Commission Statement`, stmt, generatedOn, preparedBy, [rateLine(group.rates)]),
+    ...header(`${group.vendorName} Commission Statement`, stmt, generatedOn, preparedBy, [rateLine(group.rates)]),
     ['Date', 'Bill No.', 'Customer', 'Bill Amount (₹)', 'Cut %', 'Commission (₹)'],
-    ...lines.map(l => [formatBillDate(l.date), l.billNumber || '—', l.customer || '—', l.amount, pct(l.cutPercent), l.cut]),
+    ...lines.map(l => [formatBillDate(l.date), l.billNumber || '', l.customer || '', l.amount, pct(l.cutPercent), l.cut]),
     [],
     ['', '', `TOTAL (${group.count} bill${group.count === 1 ? '' : 's'})`, group.amount, '', group.cut],
     [],
@@ -83,7 +83,7 @@ export function statementWorkbook(stmt: Statement, opts: { generatedOn?: string;
   // All vendors: a summary first, then every bill, then one sheet per vendor
   // so any single vendor's page can be forwarded on its own.
   const summary: any[][] = [
-    ...header('Commission Summary — All Vendors', stmt, generatedOn, opts.preparedBy),
+    ...header('Commission Summary, All Vendors', stmt, generatedOn, opts.preparedBy),
     ['Vendor', 'Bills', 'Bill Amount (₹)', 'Commission (₹)', 'Rate'],
     ...stmt.byVendor.map(g => [g.vendorName, g.count, g.amount, g.cut, g.rates.length > 1 ? 'varies' : pct(g.rates[0] ?? 0)]),
     [],
@@ -94,7 +94,7 @@ export function statementWorkbook(stmt: Statement, opts: { generatedOn?: string;
   const every: any[][] = [
     ...header('All Bills', stmt, generatedOn, opts.preparedBy),
     ['Date', 'Bill No.', 'Customer', 'Vendor', 'Bill Amount (₹)', 'Cut %', 'Commission (₹)'],
-    ...stmt.lines.map(l => [formatBillDate(l.date), l.billNumber || '—', l.customer || '—', l.vendorName, l.amount, pct(l.cutPercent), l.cut]),
+    ...stmt.lines.map(l => [formatBillDate(l.date), l.billNumber || '', l.customer || '', l.vendorName, l.amount, pct(l.cutPercent), l.cut]),
     [],
     ['', '', '', `TOTAL (${stmt.totals.count})`, stmt.totals.amount, '', stmt.totals.cut],
   ];

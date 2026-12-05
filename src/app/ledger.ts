@@ -81,7 +81,7 @@ export function todayISO(now: Date = new Date()): string {
 export function formatBillDate(dateStr: string, opts: { pad?: boolean; year?: boolean } = {}): string {
   const { pad = true, year = true } = opts;
   const iso = localDateStr(dateStr);
-  if (!iso) return '—';
+  if (!iso) return 'No date';
   const [y, m, d] = iso.split('-').map(Number);
   const day = pad ? pad2(d) : String(d);
   const mon = MONTH_ABBR[m - 1] ?? '???';
@@ -358,8 +358,8 @@ export function resolveRange(
     case 'last_3_months': {
       const [sy, sm] = shiftMonth(y, m, -2);
       const label = sy === y
-        ? `${MONTH_ABBR[sm - 1]} – ${MONTH_ABBR[m - 1]} ${y}`
-        : `${MONTH_ABBR[sm - 1]} ${sy} – ${MONTH_ABBR[m - 1]} ${y}`;
+        ? `${MONTH_ABBR[sm - 1]} to ${MONTH_ABBR[m - 1]} ${y}`
+        : `${MONTH_ABBR[sm - 1]} ${sy} to ${MONTH_ABBR[m - 1]} ${y}`;
       return { from: monthStart(sy, sm), to: monthEnd(y, m), label };
     }
     case 'this_fy': {
@@ -367,7 +367,7 @@ export function resolveRange(
       const start = m >= 4 ? y : y - 1;
       return {
         from: `${start}-04-01`, to: `${start + 1}-03-31`,
-        label: `FY ${start}–${String(start + 1).slice(2)}`,
+        label: `FY ${start}-${String(start + 1).slice(2)}`,
       };
     }
     case 'all':
@@ -376,7 +376,7 @@ export function resolveRange(
       const from = custom?.from || '', to = custom?.to || '';
       if (!isValidISODate(from) || !isValidISODate(to)) return { error: 'Pick both a start and an end date' };
       if (from > to) return { error: 'The start date is after the end date' };
-      return { from, to, label: `${formatBillDate(from)} – ${formatBillDate(to)}` };
+      return { from, to, label: `${formatBillDate(from)} to ${formatBillDate(to)}` };
     }
   }
 }
@@ -444,9 +444,9 @@ export function buildStatement(
   const byVendor = [...groups.values()].sort((a, b) => b.cut - a.cut || a.vendorName.localeCompare(b.vendorName));
 
   // For "All time", say which dates the statement actually covers.
-  let periodLabel = opts.label || `${formatBillDate(from)} – ${formatBillDate(to)}`;
+  let periodLabel = opts.label || `${formatBillDate(from)} to ${formatBillDate(to)}`;
   if (periodLabel === 'All time' && lines.length) {
-    periodLabel = `All time (${formatBillDate(lines[0].date)} – ${formatBillDate(lines[lines.length - 1].date)})`;
+    periodLabel = `All time (${formatBillDate(lines[0].date)} to ${formatBillDate(lines[lines.length - 1].date)})`;
   }
 
   return {

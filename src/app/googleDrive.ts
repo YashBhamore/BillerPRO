@@ -90,7 +90,7 @@ function _getToken() {
       clearTimeout(timeoutId);
       if (resp.error) {
         const msg = resp.error === 'access_denied'
-          ? 'Access denied — make sure your Gmail is added as a test user in Google Cloud Console.'
+          ? 'Access denied. Make sure your Gmail is added as a test user in Google Cloud Console.'
           : resp.error === 'popup_closed_by_user'
           ? 'Sign-in was cancelled. Tap Connect to try again.'
           : resp.error === 'popup_blocked_by_browser'

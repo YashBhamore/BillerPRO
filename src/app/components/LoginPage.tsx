@@ -56,7 +56,7 @@ export function LoginPage() {
           toast.error(`Too many wrong PINs. Try again in ${mmss(ms)}.`);
         } else {
           const left = 5 - fails;
-          toast.error(`Wrong PIN — ${left} ${left === 1 ? 'try' : 'tries'} left before a short lock`);
+          toast.error(`Wrong PIN. ${left} ${left === 1 ? 'try' : 'tries'} left before a short lock`);
         }
       }
     }
@@ -284,7 +284,7 @@ export function LoginPage() {
               <ChevronLeft size={16} /> Back
             </button>
             <h2 style={{ fontSize: 28, fontWeight: 700, color: '#1A1816', margin: '0 0 6px' }}>Your Profile</h2>
-            <p style={{ color: '#8B8579', fontSize: 15, margin: '0 0 32px' }}>Just your name — to personalise the app</p>
+            <p style={{ color: '#8B8579', fontSize: 15, margin: '0 0 32px' }}>Just your name, to personalise the app</p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16, flex: 1 }}>
               <div>
@@ -373,7 +373,7 @@ export function LoginPage() {
               <PinDots value={pin} shaking={shake} />
               {locked && (
                 <p role="status" style={{ textAlign: 'center', fontSize: 14, fontWeight: 600, color: '#C45C4A', margin: '-12px 0 8px' }}>
-                  Locked — try again in {mmss(lockUntil - now)}
+                  Locked. Try again in {mmss(lockUntil - now)}
                 </p>
               )}
             </div>

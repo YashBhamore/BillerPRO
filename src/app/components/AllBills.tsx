@@ -93,7 +93,7 @@ export function AllBills() {
           <div className="flex items-start gap-2 rounded-xl px-3 py-2.5 mb-3" style={{ background: '#FBF5E8', border: '1px solid rgba(212,168,83,0.35)' }}>
             <AlertTriangle className="w-4 h-4 flex-shrink-0" style={{ color: '#B57D52', marginTop: 1 }} />
             <p style={{ fontSize: 13, color: '#8B6A3E', margin: 0 }}>
-              {n} older bill{n > 1 ? 's have dates' : ' has a date'} to confirm — marked <strong>check</strong> below. Tap to review.
+              {n} older bill{n > 1 ? 's have dates' : ' has a date'} to confirm, marked <strong>check</strong> below. Tap to review.
             </p>
           </div>
         ) : null;

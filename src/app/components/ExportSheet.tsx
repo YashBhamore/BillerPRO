@@ -81,7 +81,7 @@ export function ExportSheet({ open, onClose, initialVendorId, initialPreset, ini
   function share() {
     const file = makeFile();
     if (!file || !stmt) return;
-    const text = `${stmt.vendorName} — commission statement, ${stmt.periodLabel}: `
+    const text = `${stmt.vendorName} commission statement, ${stmt.periodLabel}: `
       + `${stmt.totals.count} bill${stmt.totals.count === 1 ? '' : 's'}, ${inr(stmt.totals.amount)} billed, commission ${inr(stmt.totals.cut)}.`;
     shareOrDownload(file, text)
       .then(r => { if (r !== 'cancelled') toast.success(r === 'shared' ? 'Statement shared' : `Downloaded ${file.name}`); })
@@ -167,7 +167,7 @@ export function ExportSheet({ open, onClose, initialVendorId, initialPreset, ini
                 {rangeError
                   ? rangeError
                   : preset === 'all' ? (stmt?.periodLabel || 'All time')
-                  : `${formatBillDate(stmt!.from)} – ${formatBillDate(stmt!.to)}`}
+                  : `${formatBillDate(stmt!.from)} to ${formatBillDate(stmt!.to)}`}
               </div>
 
               {/* Preview — exactly what the vendor will receive */}
@@ -202,7 +202,7 @@ export function ExportSheet({ open, onClose, initialVendorId, initialPreset, ini
                       )}
                       {vendorId !== 'all' && stmt.byVendor[0]?.rates.length > 1 && (
                         <p style={{ fontSize: 12, color: '#B57D52', margin: '8px 0 0' }}>
-                          Rate changed during this period — each bill uses the rate it was saved with.
+                          Rate changed during this period. Each bill uses the rate it was saved with.
                         </p>
                       )}
                     </>

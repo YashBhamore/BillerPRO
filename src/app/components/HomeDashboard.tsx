@@ -141,7 +141,7 @@ export function HomeDashboard() {
               No bills in {MONTHS[month - 1]} {year}
             </p>
             <p className="text-[var(--text-muted)]" style={{ fontSize: 12, margin: '2px 0 0' }}>
-              You have {elsewhere.count} bill{elsewhere.count > 1 ? 's' : ''} saved — latest is in {elsewhere.label}
+              You have {elsewhere.count} bill{elsewhere.count > 1 ? 's' : ''} saved. The latest is in {elsewhere.label}
             </p>
           </div>
           <span className="text-[#D97757] flex-shrink-0" style={{ fontSize: 13, fontWeight: 700 }}>

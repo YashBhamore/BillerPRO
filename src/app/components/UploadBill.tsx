@@ -155,7 +155,7 @@ async function extractWithClaude(
   if (!response.ok) {
     const err = await response.json().catch(() => ({}));
     if (response.status === 500 && String(err?.error).includes('not configured')) {
-      throw new Error('ANTHROPIC_API_KEY not set in Vercel — see setup guide.');
+      throw new Error('Bill scanning is not set up on the server yet (ANTHROPIC_API_KEY missing in Vercel).');
     }
     throw new Error(err?.error || `Server error ${response.status}`);
   }
@@ -674,7 +674,7 @@ export function UploadBill() {
             </div>
 
             <p style={{ fontSize: 12, color: '#ADA79F', margin: '0 0 10px', fontWeight: 500 }}>
-              Review & edit if needed — then save
+              Review and edit if needed, then save
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -707,11 +707,11 @@ export function UploadBill() {
                 {state.vendors.length > 0 ? (
                   <select value={extractedVendorId} onChange={e => setExtractedVendorId(e.target.value)}
                     style={{ width: '100%', fontSize: 16, fontWeight: 500, color: 'var(--text-primary)', background: 'transparent', border: 'none', outline: 'none' }}>
-                    <option value="">— Select vendor —</option>
+                    <option value="">Select vendor</option>
                     {state.vendors.map(v => <option key={v.id} value={v.id}>{v.name} ({v.cutPercent}%)</option>)}
                   </select>
                 ) : (
-                  <p style={{ fontSize: 14, color: '#C45C4A', margin: 0 }}>No vendors — add one in Settings first</p>
+                  <p style={{ fontSize: 14, color: '#C45C4A', margin: 0 }}>No vendors yet. Add one in Settings first</p>
                 )}
               </div>
 

@@ -154,7 +154,7 @@ export function BillDetailSheet({ billId, onClose }: { billId: string | null; on
                   { label: 'Date', value: dateOk ? formatBillDate(bill.date) : 'Not set' },
                   ...(bill.billNumber ? [{ label: 'Bill No.', value: `#${bill.billNumber}` }] : []),
                   { label: 'Vendor', value: vendorLabel },
-                  { label: 'Customer', value: bill.customerName || '—' },
+                  { label: 'Customer', value: bill.customerName || 'Not given' },
                   { label: 'Amount', value: inr(bill.amount) },
                   { label: 'Commission rate', value: `${cutPercentFor(bill, state.vendors)}%` },
                 ].map(row => (
@@ -204,7 +204,7 @@ export function BillDetailSheet({ billId, onClose }: { billId: string | null; on
                     const v = getVendor(e.target.value);
                     if (v) setRate(String(v.cutPercent)); // moving vendor: take their rate (still editable)
                   }}>
-                  <option value="">— Select vendor —</option>
+                  <option value="">Select vendor</option>
                   {vendorOptions.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
                 </select>
               </div>

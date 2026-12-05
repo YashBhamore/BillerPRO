@@ -110,14 +110,14 @@ const R = (p, t, c) => resolveRange(p, t, c);
 assert.deepEqual(R('this_month', '2026-12-04'), { from: '2026-12-01', to: '2026-12-31', label: 'December 2026' });
 assert.deepEqual(R('last_month', '2027-01-10'), { from: '2026-12-01', to: '2026-12-31', label: 'December 2026' }, 'crosses the year');
 assert.deepEqual(R('last_month', '2026-03-31'), { from: '2026-02-01', to: '2026-02-28', label: 'February 2026' }, 'Feb length');
-assert.deepEqual(R('last_3_months', '2026-12-04'), { from: '2026-10-01', to: '2026-12-31', label: 'Oct – Dec 2026' });
-assert.deepEqual(R('last_3_months', '2027-01-04'), { from: '2026-11-01', to: '2027-01-31', label: 'Nov 2026 – Jan 2027' });
-assert.deepEqual(R('this_fy', '2026-12-04'), { from: '2026-04-01', to: '2027-03-31', label: 'FY 2026–27' });
-assert.deepEqual(R('this_fy', '2027-02-10'), { from: '2026-04-01', to: '2027-03-31', label: 'FY 2026–27' }, 'Feb is still last April\'s FY');
-assert.deepEqual(R('this_fy', '2027-04-01'), { from: '2027-04-01', to: '2028-03-31', label: 'FY 2027–28' });
+assert.deepEqual(R('last_3_months', '2026-12-04'), { from: '2026-10-01', to: '2026-12-31', label: 'Oct to Dec 2026' });
+assert.deepEqual(R('last_3_months', '2027-01-04'), { from: '2026-11-01', to: '2027-01-31', label: 'Nov 2026 to Jan 2027' });
+assert.deepEqual(R('this_fy', '2026-12-04'), { from: '2026-04-01', to: '2027-03-31', label: 'FY 2026-27' });
+assert.deepEqual(R('this_fy', '2027-02-10'), { from: '2026-04-01', to: '2027-03-31', label: 'FY 2026-27' }, 'Feb is still last April\'s FY');
+assert.deepEqual(R('this_fy', '2027-04-01'), { from: '2027-04-01', to: '2028-03-31', label: 'FY 2027-28' });
 assert.ok('error' in R('custom', '2026-12-04', { from: '2026-12-10', to: '2026-12-01' }), 'start after end');
 assert.ok('error' in R('custom', '2026-12-04', { from: '', to: '2026-12-01' }));
-assert.equal(R('custom', '2026-12-04', { from: '2026-10-05', to: '2026-11-20' }).label, '05 Oct 2026 – 20 Nov 2026');
+assert.equal(R('custom', '2026-12-04', { from: '2026-10-05', to: '2026-11-20' }).label, '05 Oct 2026 to 20 Nov 2026');
 
 // ── statements ───────────────────────────────────────────────────────────────
 const book = [
@@ -136,7 +136,7 @@ assert.equal(one.totals.amount, 61500);
 assert.equal(one.totals.cut, 4800 + 1250 + 120, 'each bill at the rate it was saved at');
 assert.deepEqual(one.byVendor[0].rates.sort(), [10, 12], 'mixed rates are reported, not hidden');
 assert.equal(one.vendorName, 'RELAX');
-assert.equal(one.periodLabel, 'Oct – Dec 2026');
+assert.equal(one.periodLabel, 'Oct to Dec 2026');
 
 const all = buildStatement(book, vendors, { vendorId: 'all', ...q4 });
 assert.equal(all.totals.count, 5, 'everything in range, including the deleted vendor');
@@ -149,7 +149,7 @@ assert.ok(!all.lines.some(l => l.id === 's4'), '30 Sep is outside Oct–Dec');
 assert.equal(sumCut(book.filter(b => b.date >= q4.from && b.date <= q4.to), vendors), all.totals.cut);
 
 const everything = buildStatement(book, vendors, { vendorId: 'all', ...resolveRange('all', '2026-12-04') });
-assert.equal(everything.periodLabel, 'All time (30 Sep 2026 – 01 Dec 2026)', '"All time" says what it covers');
+assert.equal(everything.periodLabel, 'All time (30 Sep 2026 to 01 Dec 2026)', '"All time" says what it covers');
 assert.equal(buildStatement(book, vendors, { vendorId: 'v3', ...q4 }).totals.count, 0, 'empty is empty, not an error');
 
 // ── imported and stored data ─────────────────────────────────────────────────

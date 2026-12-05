@@ -65,14 +65,14 @@ export function useCloudSync<S extends SyncedState>(
         const firstTime = !stateRef.current.cloud.lastSyncAt;
         const r = await syncOnce(io, supabaseBackend(sb));
         setStatus(s => ({ ...s, error: null, tooBig: r.tooBig }));
-        if (firstTime) { const n = stateRef.current.bills.length; toast.success(`Cloud backup is on — ${n} bill${n === 1 ? '' : 's'} saved to your account`); }
+        if (firstTime) { const n = stateRef.current.bills.length; toast.success(`Cloud backup is on. ${n} bill${n === 1 ? '' : 's'} saved to your account`); }
         else if (manual) toast.success('Synced');
       } while (again.current);
     } catch (err: any) {
       console.error('Cloud sync failed:', err);
       const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-      setStatus(s => ({ ...s, error: offline ? 'No internet — will sync when back online' : 'Could not reach the cloud — will retry' }));
-      if (manual) toast.error(offline ? 'No internet connection' : 'Sync failed — your bills are safe on this phone');
+      setStatus(s => ({ ...s, error: offline ? 'No internet. Will sync when back online' : 'Could not reach the cloud. Will retry' }));
+      if (manual) toast.error(offline ? 'No internet connection' : 'Sync failed. Your bills are safe on this phone');
     } finally {
       running.current = false;
       setStatus(s => ({ ...s, syncing: false }));
@@ -106,7 +106,7 @@ export function useCloudSync<S extends SyncedState>(
     // Back from Google with an error (e.g. the user tapped Cancel).
     const params = new URLSearchParams(window.location.search);
     if (params.has('error_description') && !params.has('code')) {
-      toast.error('Google sign-in did not finish. Your bills are untouched — try again from Settings.');
+      toast.error('Google sign-in did not finish. Your bills are untouched. Try again from Settings.');
       window.history.replaceState({}, '', window.location.pathname);
       return;
     }

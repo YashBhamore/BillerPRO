@@ -93,7 +93,7 @@ export function SettingsScreen() {
   function saveVendor() {
     if (!vendorName.trim() || !vendorCut) { toast.error('Fill all fields'); return; }
     const cut = parseFloat(vendorCut);
-    if (isNaN(cut) || cut <= 0 || cut > 100) { toast.error('Cut % must be 1–100'); return; }
+    if (isNaN(cut) || cut <= 0 || cut > 100) { toast.error('Cut % must be between 1 and 100'); return; }
     if (editingVendor) {
       updateVendor(editingVendor, vendorName.trim(), cut, undefined,
         applyExisting && cut !== state.vendors.find(v => v.id === editingVendor)?.cutPercent);
@@ -164,7 +164,7 @@ export function SettingsScreen() {
                 <button onClick={async () => {
                     if (!window.confirm('Sign out of cloud sync on this phone?\n\nYour bills stay on this phone. Changes made while signed out are uploaded when you sign in again.')) return;
                     await cloud.signOut().catch(() => {});
-                    toast.success('Signed out — bills kept on this phone');
+                    toast.success('Signed out. Your bills stay on this phone');
                   }}
                   style={{ padding: '11px 14px', borderRadius: 12, border: 'none', cursor: 'pointer', background: '#FBF0EE', color: '#C45C4A', fontSize: 13, fontWeight: 600 }}>
                   Sign out
@@ -328,7 +328,7 @@ export function SettingsScreen() {
 
         {/* Vendor list */}
         {state.vendors.length === 0
-          ? <p style={{ fontSize: 14, color: '#ADA79F', textAlign: 'center', padding: '16px 0', margin: 0 }}>No vendors yet — tap Add to get started</p>
+          ? <p style={{ fontSize: 14, color: '#ADA79F', textAlign: 'center', padding: '16px 0', margin: 0 }}>No vendors yet. Tap Add to get started</p>
           : state.vendors.map((v, i) => {
             const isSelected = selectedIds.has(v.id);
             return (
@@ -452,14 +452,14 @@ export function SettingsScreen() {
           }}
         />
         {[
-          { label: 'Create statement', sub: 'By vendor and period — share on WhatsApp', action: () => {
+          { label: 'Create statement', sub: 'By vendor and period, share on WhatsApp', action: () => {
             if (!state.bills.length) { toast.error('No bills yet'); return; }
             setShowExport(true);
           }},
           { label: 'Download backup file', sub: 'Save this to restore your data later', action: () => {
             if (!state.bills.length && !state.vendors.length) { toast.error('Nothing to back up yet'); return; }
             const n = exportBackupJSON(state);
-            toast.success(`Backup saved — ${n} bills. Keep this file safe.`);
+            toast.success(`Backup saved: ${n} bill${n === 1 ? '' : 's'}. Keep this file safe.`);
           }},
           { label: 'Restore from backup', sub: 'Add bills back from a backup file', action: () => {
             restoreInputRef.current?.click();
