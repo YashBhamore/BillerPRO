@@ -5,7 +5,7 @@ import { ExportSheet } from './ExportSheet';
 import { motion, AnimatePresence } from 'motion/react';
 import { TrendingUp, Trophy, Calendar, Receipt, Filter, X, Share2 } from 'lucide-react';
 import {
-  BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer,
+  BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
   PieChart, Pie, Cell, AreaChart, Area,
 } from 'recharts';
 
@@ -21,6 +21,9 @@ const periods = ['This Month', '3 Months', '6 Months', 'Year'];
 export function Analytics() {
   const { state, getVendor, cutFor } = useApp();
   const [period, setPeriod] = useState('6 Months');
+  // Commission first: it is what the user earns, and next to bill totals
+  // (10-20x larger) its bars were too small to read.
+  const [chartMetric, setChartMetric] = useState<'earnings' | 'totalBills'>('earnings');
 
   // ── Filter state ─────────────────────────────────────────────────────────
   const [showFilter, setShowFilter] = useState(false);
@@ -150,24 +153,24 @@ export function Analytics() {
     };
   }, [state.bills, state.vendors, cutFor]);
 
+  // Fixed dark tooltip: var(--text-primary) turns light in dark mode, which
+  // made white tooltip text unreadable there.
   const customTooltipStyle = {
-    backgroundColor: 'var(--text-primary, #1A1816)',
+    backgroundColor: '#1A1816',
     border: 'none',
-    borderRadius: 8,
+    borderRadius: 10,
     padding: '8px 12px',
     fontSize: 13,
     color: 'white',
-    fontFamily: "'Times New Roman', Times, Georgia, serif",
+    boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
+    fontFamily: "'Inter', -apple-system, sans-serif",
   };
 
   return (
     <div className="min-h-full px-5 pt-6 pb-5">
       {/* Header with filter button */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-        <div>
-          <h2 className="text-[var(--text-primary,#1A1816)]" style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Analytics</h2>
-          <p className="text-[var(--text-muted,#8B8579)]" style={{ fontSize: 14, margin: '2px 0 0' }}>Your business performance</p>
-        </div>
+        <h2 className="text-[var(--text-primary,#1A1816)]" style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em', margin: 0 }}>Analytics</h2>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           {filtersActive && (
             <button onClick={() => { setFiltersActive(false); setFilterVendor('all'); setFilterRange('month'); }}
@@ -185,6 +188,8 @@ export function Analytics() {
           </button>
         </div>
       </div>
+
+      <p className="text-[var(--text-muted,#8B8579)]" style={{ fontSize: 13, margin: '-4px 0 12px' }}>How your business is doing</p>
 
       {/* Active filter summary pill */}
       {filtersActive && (
@@ -247,7 +252,7 @@ export function Analytics() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: i * 0.05 }}
             className="rounded-xl p-4"
-            style={{ background: 'var(--bg-card, #FFFFFF)', boxShadow: '0 1px 3px rgba(26,24,22,0.05)' }}
+            style={{ background: 'var(--bg-card, #FFFFFF)', boxShadow: '0 1px 2px rgba(26,24,22,0.04), 0 6px 18px rgba(26,24,22,0.04)', border: '1px solid var(--border)' }}
           >
             <div className="w-10 h-10 rounded-xl flex items-center justify-center mb-2.5" style={{ background: s.bg }}>
               <s.icon className="w-[18px] h-[18px]" style={{ color: s.color }} />
@@ -264,17 +269,39 @@ export function Analytics() {
         initial={{ opacity: 0, y: 15 }}
         animate={{ opacity: 1, y: 0 }}
         className="rounded-2xl p-5 mb-4"
-        style={{ background: 'var(--bg-card, #FFFFFF)', boxShadow: '0 1px 3px rgba(26,24,22,0.05)' }}
+        style={{ background: 'var(--bg-card, #FFFFFF)', boxShadow: '0 1px 2px rgba(26,24,22,0.04), 0 6px 18px rgba(26,24,22,0.04)', border: '1px solid var(--border)' }}
       >
-        <h3 className="text-[var(--text-primary,#1A1816)] mb-4" style={{ fontSize: 18, fontWeight: 700 }}>Monthly Overview</h3>
+        <div className="flex items-center justify-between mb-4 gap-2">
+          <h3 className="text-[var(--text-primary,#1A1816)]" style={{ fontSize: 17, fontWeight: 750, margin: 0, whiteSpace: 'nowrap' }}>By month</h3>
+          <div className="flex p-0.5 rounded-full flex-shrink-0" style={{ background: 'var(--bg-secondary)' }}>
+            {([['earnings', 'Commission'], ['totalBills', 'Bill amount']] as const).map(([key, label]) => (
+              <button key={key} onClick={() => setChartMetric(key)} className="relative px-3 py-1.5 rounded-full"
+                style={{ fontSize: 12, fontWeight: 650, border: 'none', background: 'none', cursor: 'pointer', color: chartMetric === key ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+                {chartMetric === key && (
+                  <motion.span layoutId="chart-metric" transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+                    style={{ position: 'absolute', inset: 0, borderRadius: 999, background: 'var(--bg-card)', boxShadow: '0 1px 4px rgba(26,24,22,0.12)' }} />
+                )}
+                <span style={{ position: 'relative' }}>{label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
         <ResponsiveContainer width="100%" height={200}>
-          <BarChart data={monthlyData} barGap={2}>
+          <BarChart data={monthlyData} barCategoryGap="28%">
+            <defs>
+              <linearGradient id="bp-bar" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={chartMetric === 'earnings' ? '#7DB88E' : '#E8A06A'} />
+                <stop offset="100%" stopColor={chartMetric === 'earnings' ? '#4E8A60' : '#C4613C'} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid vertical={false} stroke="var(--border, #E8E2D9)" strokeDasharray="3 4" />
             <XAxis dataKey="month" tick={{ fontSize: 12, fill: 'var(--text-muted, #8B8579)' }} axisLine={false} tickLine={false} />
-            <YAxis tick={{ fontSize: 11, fill: '#C4BFB6' }} axisLine={false} tickLine={false} tickFormatter={v => `₹${(v / 1000).toFixed(0)}k`} />
-            <Tooltip contentStyle={customTooltipStyle} formatter={(v: number) => formatCurrency(v)} />
-            <Legend iconType="circle" iconSize={7} wrapperStyle={{ fontSize: 13, paddingTop: 8 }} />
-            <Bar dataKey="totalBills" name="Total Bills" fill="#D97757" radius={[4, 4, 0, 0]} />
-            <Bar dataKey="earnings" name="Earnings" fill="#5C9A6F" radius={[4, 4, 0, 0]} />
+            <YAxis width={46} tick={{ fontSize: 11, fill: 'var(--text-muted, #8B8579)' }} axisLine={false} tickLine={false}
+              tickFormatter={v => (v >= 100000 ? `₹${+(v / 100000).toFixed(1)}L` : v >= 1000 ? `₹${+(v / 1000).toFixed(1)}k` : `₹${v}`)} />
+            <Tooltip cursor={{ fill: 'rgba(217,119,87,0.08)', radius: 8 }} contentStyle={customTooltipStyle} itemStyle={{ color: 'white' }} labelStyle={{ color: '#ADA79F' }}
+              formatter={(v: number) => formatCurrency(v)} />
+            <Bar key={chartMetric} dataKey={chartMetric} name={chartMetric === 'earnings' ? 'Commission' : 'Bill amount'}
+              fill="url(#bp-bar)" radius={[8, 8, 3, 3]} animationDuration={700} />
           </BarChart>
         </ResponsiveContainer>
       </motion.div>
@@ -286,13 +313,13 @@ export function Analytics() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.1 }}
           className="rounded-2xl p-5"
-          style={{ background: 'var(--bg-card, #FFFFFF)', boxShadow: '0 1px 3px rgba(26,24,22,0.05)' }}
+          style={{ background: 'var(--bg-card, #FFFFFF)', boxShadow: '0 1px 2px rgba(26,24,22,0.04), 0 6px 18px rgba(26,24,22,0.04)', border: '1px solid var(--border)' }}
         >
           <h3 className="text-[var(--text-primary,#1A1816)] mb-4" style={{ fontSize: 18, fontWeight: 700 }}>Earnings by Vendor</h3>
-          <div className="flex items-center gap-4">
-            <div className="relative">
-              <PieChart width={130} height={130}>
-                <Pie data={vendorPieData} cx="50%" cy="50%" innerRadius={38} outerRadius={58} paddingAngle={3} dataKey="value">
+          <div className="flex items-center gap-3">
+            <div className="relative flex-shrink-0">
+              <PieChart width={124} height={124}>
+                <Pie data={vendorPieData} cx="50%" cy="50%" innerRadius={37} outerRadius={56} paddingAngle={3} cornerRadius={4} stroke="none" dataKey="value">
                   {vendorPieData.map((entry, i) => <Cell key={i} fill={entry.color} />)}
                 </Pie>
                 <Tooltip contentStyle={customTooltipStyle} formatter={(v: number) => formatCurrency(v)} />
@@ -304,12 +331,14 @@ export function Analytics() {
                 </div>
               </div>
             </div>
-            <div className="flex-1 space-y-2.5">
+            {/* min-w-0 lets long vendor names truncate instead of pushing
+                the amounts past the card edge on narrow phones */}
+            <div className="flex-1 min-w-0 space-y-2.5">
               {vendorPieData.map(d => (
                 <div key={d.name} className="flex items-center gap-2">
                   <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: d.color }} />
                   <span className="text-[var(--text-secondary,#6B6560)] truncate flex-1" style={{ fontSize: 13 }}>{d.name}</span>
-                  <span className="text-[var(--text-primary,#1A1816)] flex-shrink-0" style={{ fontSize: 13, fontWeight: 700 }}>{formatCurrency(d.value)}</span>
+                  <span className="text-[var(--text-primary,#1A1816)] flex-shrink-0" style={{ fontSize: 13, fontWeight: 700, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(d.value)}</span>
                 </div>
               ))}
             </div>
@@ -321,7 +350,7 @@ export function Analytics() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.15 }}
           className="rounded-2xl p-5"
-          style={{ background: 'var(--bg-card, #FFFFFF)', boxShadow: '0 1px 3px rgba(26,24,22,0.05)' }}
+          style={{ background: 'var(--bg-card, #FFFFFF)', boxShadow: '0 1px 2px rgba(26,24,22,0.04), 0 6px 18px rgba(26,24,22,0.04)', border: '1px solid var(--border)' }}
         >
           <h3 className="text-[var(--text-primary,#1A1816)] mb-4" style={{ fontSize: 18, fontWeight: 700 }}>Vendor Comparison</h3>
           <div className="space-y-3.5">
@@ -355,7 +384,7 @@ export function Analytics() {
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.2 }}
         className="rounded-2xl p-5"
-        style={{ background: 'var(--bg-card, #FFFFFF)', boxShadow: '0 1px 3px rgba(26,24,22,0.05)' }}
+        style={{ background: 'var(--bg-card, #FFFFFF)', boxShadow: '0 1px 2px rgba(26,24,22,0.04), 0 6px 18px rgba(26,24,22,0.04)', border: '1px solid var(--border)' }}
       >
         <h3 className="text-[var(--text-primary,#1A1816)] mb-4" style={{ fontSize: 18, fontWeight: 700 }}>Daily Trend</h3>
         <ResponsiveContainer width="100%" height={160}>

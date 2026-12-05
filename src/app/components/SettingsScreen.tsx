@@ -129,11 +129,33 @@ export function SettingsScreen() {
 
   return (
     <div style={{ padding: '24px 20px 100px' }}>
-      <h2 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 20px' }}>Settings</h2>
+      <h2 style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--text-primary)', margin: '0 0 16px' }}>Settings</h2>
+
+      {/* Who this is, and whether the bills are safe */}
+      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
+        style={{ display: 'flex', alignItems: 'center', gap: 14, padding: 16, borderRadius: 22, marginBottom: 16, border: '1px solid var(--border)',
+          background: 'radial-gradient(120% 120% at 0% 0%, var(--hero-glow, rgba(217,119,87,0.10)) 0%, transparent 60%), var(--bg-card)',
+          boxShadow: '0 1px 2px rgba(26,24,22,0.04), 0 8px 24px rgba(26,24,22,0.05)' }}>
+        <div style={{ width: 52, height: 52, borderRadius: 999, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+          background: 'linear-gradient(135deg, #E8A06A, #C4613C)', color: '#fff', fontSize: 18, fontWeight: 800, boxShadow: '0 8px 20px rgba(196,97,60,0.3)' }}>
+          {(state.user.name || state.user.businessName || 'B').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
+        </div>
+        <div style={{ minWidth: 0, flex: 1 }}>
+          <p style={{ fontSize: 17, fontWeight: 750, color: 'var(--text-primary)', margin: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{state.user.name || 'Your name'}</p>
+          <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '1px 0 6px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{state.user.businessName || 'Business name'} · {state.bills.length} bill{state.bills.length === 1 ? '' : 's'}</p>
+          {cloud.status.available && (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '3px 9px', borderRadius: 999, fontSize: 11, fontWeight: 700,
+              color: cloud.status.signedIn ? '#5C9A6F' : '#B57D52', background: cloud.status.signedIn ? 'rgba(92,154,111,0.12)' : 'rgba(212,168,83,0.16)' }}>
+              {cloud.status.signedIn ? <CheckCircle2 style={{ width: 12, height: 12 }} /> : <AlertCircle style={{ width: 12, height: 12 }} />}
+              {cloud.status.signedIn ? 'Backed up to cloud' : 'Not backed up yet'}
+            </span>
+          )}
+        </div>
+      </motion.div>
 
       {/* ── CLOUD BACKUP & SYNC (only in builds configured for it) ─────────── */}
       {cloud.status.available && (
-        <div style={{ borderRadius: 18, padding: '18px 16px', marginBottom: 16, background: 'var(--bg-card)', boxShadow: '0 1px 3px rgba(26,24,22,0.08)' }}>
+        <div style={{ borderRadius: 20, padding: '18px 16px', marginBottom: 16, background: 'var(--bg-card)', boxShadow: '0 1px 2px rgba(26,24,22,0.04), 0 6px 18px rgba(26,24,22,0.04)', border: '1px solid var(--border)' }}>
           <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.06em', margin: '0 0 4px' }}>CLOUD BACKUP & SYNC</p>
           {cloud.status.signedIn ? (
             <>
@@ -204,7 +226,7 @@ export function SettingsScreen() {
           already connected, so it can still load from Drive or disconnect;
           nobody can start a new connection. */}
       {ds.connected && (
-      <div style={{ borderRadius: 18, padding: '18px 16px', marginBottom: 16, background: 'var(--bg-card)', boxShadow: '0 1px 3px rgba(26,24,22,0.08)' }}>
+      <div style={{ borderRadius: 20, padding: '18px 16px', marginBottom: 16, background: 'var(--bg-card)', boxShadow: '0 1px 2px rgba(26,24,22,0.04), 0 6px 18px rgba(26,24,22,0.04)', border: '1px solid var(--border)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: ds.connected ? 14 : 0 }}>
           <div>
             <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.06em', margin: '0 0 4px' }}>GOOGLE DRIVE (OLD BACKUP)</p>
@@ -265,7 +287,7 @@ export function SettingsScreen() {
       )}
 
       {/* ── PROFILE (printed on statements) ─────────────────────────────── */}
-      <div style={{ borderRadius: 18, padding: '18px 16px', marginBottom: 16, background: 'var(--bg-card)', boxShadow: '0 1px 3px rgba(26,24,22,0.08)' }}>
+      <div style={{ borderRadius: 20, padding: '18px 16px', marginBottom: 16, background: 'var(--bg-card)', boxShadow: '0 1px 2px rgba(26,24,22,0.04), 0 6px 18px rgba(26,24,22,0.04)', border: '1px solid var(--border)' }}>
         <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.06em', margin: '0 0 4px' }}>YOUR DETAILS</p>
         <p style={{ fontSize: 12, color: '#ADA79F', margin: '0 0 12px' }}>Shown as "Prepared by" on statements you send to vendors</p>
         {[
@@ -287,7 +309,7 @@ export function SettingsScreen() {
       </div>
 
       {/* ── VENDORS ───────────────────────────────────────────────────────── */}
-      <div style={{ borderRadius: 18, padding: '18px 16px', marginBottom: 16, background: 'var(--bg-card)', boxShadow: '0 1px 3px rgba(26,24,22,0.08)' }}>
+      <div style={{ borderRadius: 20, padding: '18px 16px', marginBottom: 16, background: 'var(--bg-card)', boxShadow: '0 1px 2px rgba(26,24,22,0.04), 0 6px 18px rgba(26,24,22,0.04)', border: '1px solid var(--border)' }}>
 
         {/* Header row */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
@@ -387,7 +409,7 @@ export function SettingsScreen() {
       </div>
 
       {/* ── MONTHLY TARGET ────────────────────────────────────────────────── */}
-      <div style={{ borderRadius: 18, padding: '18px 16px', marginBottom: 16, background: 'var(--bg-card)', boxShadow: '0 1px 3px rgba(26,24,22,0.08)' }}>
+      <div style={{ borderRadius: 20, padding: '18px 16px', marginBottom: 16, background: 'var(--bg-card)', boxShadow: '0 1px 2px rgba(26,24,22,0.04), 0 6px 18px rgba(26,24,22,0.04)', border: '1px solid var(--border)' }}>
         <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.06em', margin: '0 0 12px' }}>MONTHLY TARGET</p>
         {editingTarget ? (
           <div>
@@ -424,7 +446,7 @@ export function SettingsScreen() {
       </div>
 
       {/* ── EXPORT ────────────────────────────────────────────────────────── */}
-      <div style={{ borderRadius: 18, padding: '18px 16px', marginBottom: 16, background: 'var(--bg-card)', boxShadow: '0 1px 3px rgba(26,24,22,0.08)' }}>
+      <div style={{ borderRadius: 20, padding: '18px 16px', marginBottom: 16, background: 'var(--bg-card)', boxShadow: '0 1px 2px rgba(26,24,22,0.04), 0 6px 18px rgba(26,24,22,0.04)', border: '1px solid var(--border)' }}>
         <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.06em', margin: '0 0 12px' }}>EXPORT DATA</p>
 
         {/* Hidden picker for "Restore from backup" */}
@@ -480,7 +502,7 @@ export function SettingsScreen() {
       </div>
 
       {/* ── THEME ─────────────────────────────────────────────────────────── */}
-      <div style={{ borderRadius: 18, padding: '18px 16px', marginBottom: 16, background: 'var(--bg-card)', boxShadow: '0 1px 3px rgba(26,24,22,0.08)' }}>
+      <div style={{ borderRadius: 20, padding: '18px 16px', marginBottom: 16, background: 'var(--bg-card)', boxShadow: '0 1px 2px rgba(26,24,22,0.04), 0 6px 18px rgba(26,24,22,0.04)', border: '1px solid var(--border)' }}>
         <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.06em', margin: '0 0 12px' }}>THEME</p>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
           {[

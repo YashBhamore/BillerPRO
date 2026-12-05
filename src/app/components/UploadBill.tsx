@@ -428,6 +428,7 @@ export function UploadBill() {
     // saved correctly look like it had vanished.
     setSelectedMonth(localMonthStr(extractedDate));
 
+    try { navigator.vibrate?.([12, 40, 18]); } catch { /* no vibration on this device */ }
     toast.success(`Bill saved! Your cut: ${formatCurrency(Math.round(cut))} 🎉`);
 
     // Reset
@@ -455,19 +456,23 @@ export function UploadBill() {
 
       {/* Header */}
       <div style={{ marginBottom: 24, display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-        <div>
-          <h2 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 4px' }}>Upload Bill</h2>
-          <p style={{ fontSize: 14, color: 'var(--text-muted)', margin: 0 }}>
-            'PDF text masked locally before AI scanning'
+        <div style={{ minWidth: 0 }}>
+          <h2 style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--text-primary)', margin: '0 0 4px' }}>Upload Bill</h2>
+          <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: 0, lineHeight: 1.45 }}>
+            Add a PDF or a photo. The AI reads the details for you.
           </p>
         </div>
         <div style={{
-            display: 'flex', alignItems: 'center', gap: 5,
-            padding: '7px 12px', borderRadius: 10,
-            background: '#EEF5F0', fontSize: 13, fontWeight: 600, color: '#5C9A6F',
+            display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0, whiteSpace: 'nowrap',
+            padding: '6px 11px', borderRadius: 999,
+            background: 'rgba(92,154,111,0.12)', fontSize: 12, fontWeight: 650, color: '#5C9A6F',
           }}>
-          <ShieldCheck style={{ width: 13, height: 13 }} />
-          AI Ready
+          <span style={{ position: 'relative', width: 8, height: 8, display: 'inline-flex' }}>
+            <motion.span animate={{ scale: [1, 2.2], opacity: [0.5, 0] }} transition={{ duration: 1.6, repeat: Infinity, ease: 'easeOut' }}
+              style={{ position: 'absolute', inset: 0, borderRadius: 999, background: '#5C9A6F' }} />
+            <span style={{ position: 'relative', width: 8, height: 8, borderRadius: 999, background: '#5C9A6F' }} />
+          </span>
+          AI ready
         </div>
       </div>
 
@@ -483,27 +488,30 @@ export function UploadBill() {
         {stage === 'upload' && (
           <motion.div key="upload" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
 
-            <button onClick={() => fileInputRef.current?.click()}
+            <motion.button onClick={() => fileInputRef.current?.click()} whileTap={{ scale: 0.98 }}
               style={{
-                width: '100%', padding: '56px 0', borderRadius: 20, cursor: 'pointer',
-                border: `2px dashed rgba(217,119,87,0.35)`,
-                background: '#FDF5F0',
-                display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12,
+                width: '100%', padding: '52px 0', borderRadius: 24, cursor: 'pointer',
+                border: `2px dashed rgba(217,119,87,0.38)`,
+                background: 'radial-gradient(100% 90% at 50% 0%, rgba(217,119,87,0.14) 0%, rgba(217,119,87,0.04) 70%), var(--bg-card)',
+                display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14,
               }}>
-              <div style={{ width: 60, height: 60, borderRadius: 16, background: 'rgba(217,119,87,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <CloudUpload style={{ width: 26, height: 26, color: '#D97757' }} />
-              </div>
+              <motion.div
+                animate={{ y: [0, -5, 0] }}
+                transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}
+                style={{ width: 64, height: 64, borderRadius: 20, background: 'linear-gradient(135deg, #E8A06A, #C4613C)', boxShadow: '0 10px 24px rgba(196,97,60,0.35)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <CloudUpload style={{ width: 28, height: 28, color: '#fff' }} />
+              </motion.div>
               <div style={{ textAlign: 'center' }}>
                 <p style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-primary)', margin: '0 0 4px' }}>
                   Tap to upload PDF or photo
                 </p>
                 <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: 0 }}>PDF, JPG, PNG supported</p>
               </div>
-            </button>
+            </motion.button>
 
             {/* Privacy badge */}
             {(
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '14px 0', padding: '10px 14px', borderRadius: 12, background: '#EEF5F0', border: '1px solid rgba(92,154,111,0.2)' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '14px 0', padding: '10px 14px', borderRadius: 14, background: 'rgba(92,154,111,0.10)', border: '1px solid rgba(92,154,111,0.2)' }}>
                 <ShieldCheck style={{ width: 16, height: 16, color: '#5C9A6F', flexShrink: 0 }} />
                 <p style={{ fontSize: 12, color: '#5C9A6F', margin: 0, lineHeight: 1.4 }}>
                   <strong>Privacy protected:</strong> Bank account numbers & IFSC codes are automatically masked before any data is sent to AI
@@ -526,10 +534,10 @@ export function UploadBill() {
                 { label: 'Choose File', sub: 'PDF or image', icon: FolderOpen, color: '#D97757', bg: '#FDF5F0', action: () => fileInputRef.current?.click() },
                 ...(hasTouchCamera ? [{ label: 'Camera', sub: 'Photo of bill', icon: Camera, color: '#5C9A6F', bg: '#EEF5F0', action: () => cameraInputRef.current?.click() }] : []),
               ].map(item => (
-                <button key={item.label} onClick={item.action}
+                <motion.button key={item.label} onClick={item.action} whileTap={{ scale: 0.96 }}
                   style={{
-                    padding: '18px 0', borderRadius: 14, background: 'var(--bg-card)',
-                    boxShadow: '0 1px 3px rgba(26,24,22,0.08)', border: 'none', cursor: 'pointer',
+                    padding: '18px 0', borderRadius: 18, background: 'var(--bg-card)',
+                    boxShadow: '0 1px 2px rgba(26,24,22,0.04), 0 6px 18px rgba(26,24,22,0.05)', border: '1px solid var(--border)', cursor: 'pointer',
                     display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 9,
                   }}>
                   <div style={{ width: 42, height: 42, borderRadius: 11, background: item.bg, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
@@ -539,7 +547,7 @@ export function UploadBill() {
                     <p style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', margin: '0 0 2px' }}>{item.label}</p>
                     <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: 0 }}>{item.sub}</p>
                   </div>
-                </button>
+                </motion.button>
               ))}
             </div>
           </motion.div>

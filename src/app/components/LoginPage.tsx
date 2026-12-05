@@ -148,9 +148,11 @@ export function LoginPage() {
   // Responsive keypad — fills available width, adapts to any phone size
   const Keypad = () => {
     const keys = ['1','2','3','4','5','6','7','8','9','','0','del'];
-    // Button width = 28% of screen width, capped at 100px. Height = 80% of width.
-    const btnW = 'min(28vw, 100px)';
-    const btnH = 'min(22vw, 80px)';
+    // Sized to fit inside the screen's 28px side padding at every width
+    // (320-430px): 3 x 25vw + 2 x 3vw = 81vw. At 28vw plus inner padding the
+    // grid was wider than its box and ran off the right edge on 360px phones.
+    const btnW = 'min(25vw, 96px)';
+    const btnH = 'min(19vw, 74px)';
     const gap = 'min(3vw, 14px)';
     return (
       <div style={{
@@ -160,7 +162,6 @@ export function LoginPage() {
         gap: gap,
         justifyContent: 'center',
         margin: '0 auto',
-        padding: '0 8px',
       }}>
         {keys.map((key, i) => {
           const isEmpty = key === '';

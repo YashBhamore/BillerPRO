@@ -18,6 +18,9 @@ const THEMES = {
     '--border': '#E8E2D9',
     '--nav-bg': '#FFFFFF',
     '--nav-border': '#F0EBE3',
+    '--nav-glass': 'rgba(255,255,255,0.86)',
+    '--bg-glass': 'rgba(250,249,246,0.88)',
+    '--hero-glow': 'rgba(217,119,87,0.10)',
   },
   dark: {
     '--bg': '#1C1A18',
@@ -30,6 +33,9 @@ const THEMES = {
     '--border': '#3A3632',
     '--nav-bg': '#1E1C1A',
     '--nav-border': '#302D2A',
+    '--nav-glass': 'rgba(30,28,26,0.88)',
+    '--bg-glass': 'rgba(28,26,24,0.88)',
+    '--hero-glow': 'rgba(217,119,87,0.16)',
     '--accent': '#D97757',
   },
 };

@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Plus, Pencil, X, Users, IndianRupee, Percent
 import { motion, AnimatePresence } from 'motion/react';
 import { useApp, localMonthStr } from '../store';
 import { CircularProgress } from './CircularProgress';
+import { CountUp } from './CountUp';
 import { RateChangeOption } from './RateChangeOption';
 import { vendorNameFor } from '../ledger';
 import { toast } from 'sonner';
@@ -15,6 +16,17 @@ function formatShort(val: number) {
   if (val >= 100000) return '₹' + (val / 100000).toFixed(1) + 'L';
   if (val >= 1000) return '₹' + (val / 1000).toFixed(1) + 'K';
   return '₹' + val.toLocaleString('en-IN');
+}
+
+// Exact rupees wherever they fit (₹9,959 rather than ₹10.0K); only amounts of
+// ten lakh and more are shortened, to two decimals.
+function formatTile(val: number) {
+  return val >= 1000000 ? '₹' + (val / 100000).toFixed(2) + 'L' : formatFull(val);
+}
+
+function greeting() {
+  const h = new Date().getHours();
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -106,27 +118,47 @@ export function HomeDashboard() {
 
   return (
     <div className="pb-5 px-5 pt-6">
-      {/* Month Selector + Exit */}
-      <div className="flex items-center justify-between mb-5">
-        <button onClick={prevMonth} className="w-9 h-9 rounded-lg flex items-center justify-center active:bg-[var(--bg-muted)]" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-          <ChevronLeft className="w-5 h-5 text-[var(--text-secondary)]" />
-        </button>
-        <h2 className="text-[var(--text-primary)]" style={{ fontSize: 20, fontWeight: 700 }}>
-          {MONTHS[month - 1]} {year}
-        </h2>
-        <div className="flex items-center gap-2">
-          <button onClick={nextMonth} className="w-9 h-9 rounded-lg flex items-center justify-center active:bg-[var(--bg-muted)]" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
-            <ChevronRight className="w-5 h-5 text-[var(--text-secondary)]" />
-          </button>
-          <button
-            onClick={logout}
-            className="w-9 h-9 rounded-lg flex items-center justify-center active:bg-[#FBF0EE] transition-colors"
-            style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}
-            title="Exit"
-          >
-            <LogOut className="w-[18px] h-[18px] text-[var(--text-muted)]" />
-          </button>
+      {/* Greeting, month switcher, exit */}
+      <div className="flex items-start justify-between mb-4">
+        <div className="min-w-0">
+          <p className="text-[var(--text-muted)]" style={{ fontSize: 13, fontWeight: 500, margin: 0 }}>
+            {greeting()}{state.user.name ? `, ${state.user.name.split(' ')[0]}` : ''}
+          </p>
+          <p className="text-[var(--text-primary)] truncate" style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em', margin: '2px 0 0' }}>
+            {state.user.businessName || 'BillerPRO'}
+          </p>
         </div>
+        <motion.button
+          whileTap={{ scale: 0.9 }}
+          onClick={logout}
+          className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
+          style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}
+          title="Lock app"
+          aria-label="Lock app"
+        >
+          <LogOut className="w-[17px] h-[17px] text-[var(--text-muted)]" />
+        </motion.button>
+      </div>
+
+      <div className="flex items-center justify-between rounded-full p-1 mb-5" style={{ background: 'var(--bg-card)', border: '1px solid var(--border)' }}>
+        <motion.button whileTap={{ scale: 0.88 }} onClick={prevMonth} aria-label="Previous month"
+          className="w-9 h-9 rounded-full flex items-center justify-center active:bg-[var(--bg-muted)]">
+          <ChevronLeft className="w-5 h-5 text-[var(--text-secondary)]" />
+        </motion.button>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.h2
+            key={state.selectedMonth}
+            initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.16 }}
+            className="text-[var(--text-primary)]" style={{ fontSize: 16, fontWeight: 700, margin: 0 }}
+          >
+            {MONTHS[month - 1]} {year}
+          </motion.h2>
+        </AnimatePresence>
+        <motion.button whileTap={{ scale: 0.88 }} onClick={nextMonth} aria-label="Next month"
+          className="w-9 h-9 rounded-full flex items-center justify-center active:bg-[var(--bg-muted)]">
+          <ChevronRight className="w-5 h-5 text-[var(--text-secondary)]" />
+        </motion.button>
       </div>
 
       {/* No bills in this month, but there are bills elsewhere */}
@@ -154,8 +186,12 @@ export function HomeDashboard() {
       <motion.div
         initial={{ opacity: 0, scale: 0.97 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="rounded-2xl p-5 mb-5 flex flex-col items-center"
-        style={{ background: 'var(--bg-card)', boxShadow: '0 1px 4px rgba(26,24,22,0.05), 0 4px 16px rgba(26,24,22,0.03)' }}
+        className="rounded-3xl p-5 mb-5 flex flex-col items-center relative overflow-hidden"
+        style={{
+          background: 'radial-gradient(120% 80% at 50% 0%, var(--hero-glow, rgba(217,119,87,0.10)) 0%, transparent 60%), var(--bg-card)',
+          boxShadow: '0 1px 2px rgba(26,24,22,0.04), 0 10px 30px rgba(26,24,22,0.06)',
+          border: '1px solid var(--border)',
+        }}
       >
         <div className="flex items-center justify-between w-full mb-3">
           <span className="text-[var(--text-primary)]" style={{ fontSize: 16, fontWeight: 600 }}>Monthly Target</span>
@@ -163,10 +199,11 @@ export function HomeDashboard() {
         </div>
         <CircularProgress
           progress={progress}
-          size={160}
-          strokeWidth={11}
-          earned={formatFull(Math.round(totalEarnings))}
-          target={formatFull(state.monthlyTarget)}
+          size={168}
+          strokeWidth={12}
+          earned={Math.round(totalEarnings)}
+          target={state.monthlyTarget}
+          format={formatFull}
         />
         <div className="flex items-center gap-2 mt-3 px-4 py-1.5 rounded-full" style={{ background: 'var(--bg-secondary)' }}>
           <span style={{ fontSize: 15 }}>{motivation.emoji}</span>
@@ -177,10 +214,10 @@ export function HomeDashboard() {
       {/* Stats Grid */}
       <div className="grid grid-cols-2 gap-3 mb-5">
         {[
-          { icon: IndianRupee, label: 'Total Bills', value: formatShort(totalBills), color: '#D97757', bg: '#FDF5F0', tab: 'bills' },
-          { icon: TrendingUp, label: 'Earnings', value: formatShort(Math.round(totalEarnings)), color: '#5C9A6F', bg: '#EEF5F0', tab: 'analytics' },
-          { icon: Users, label: 'Vendors', value: String(state.vendors.length), color: '#D4A853', bg: '#FBF5E8', tab: 'settings' },
-          { icon: Percent, label: 'Avg Cut', value: avgCutPercent.toFixed(1) + '%', color: '#9B7E6B', bg: 'var(--bg-secondary)', tab: 'analytics' },
+          { icon: IndianRupee, label: 'Total Bills', num: Math.round(totalBills), fmt: formatTile, color: '#D97757', bg: 'rgba(217,119,87,0.12)', tab: 'bills' },
+          { icon: TrendingUp, label: 'Earnings', num: Math.round(totalEarnings), fmt: formatTile, color: '#5C9A6F', bg: 'rgba(92,154,111,0.13)', tab: 'analytics' },
+          { icon: Users, label: 'Vendors', num: state.vendors.length, fmt: (n: number) => String(n), color: '#D4A853', bg: 'rgba(212,168,83,0.15)', tab: 'settings' },
+          { icon: Percent, label: 'Avg Cut', num: Math.round(avgCutPercent * 10), fmt: (n: number) => (n / 10).toFixed(1) + '%', color: '#9B7E6B', bg: 'rgba(155,126,107,0.14)', tab: 'analytics' },
         ].map((stat, i) => (
           <motion.button
             key={stat.label}
@@ -189,15 +226,17 @@ export function HomeDashboard() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: i * 0.05 }}
             whileTap={{ scale: 0.97 }}
-            className="rounded-xl p-4 flex items-center gap-3 text-left active:bg-[#FAFAF8]"
-            style={{ background: 'var(--bg-card)', boxShadow: '0 1px 3px rgba(26,24,22,0.05)' }}
+            className="rounded-2xl p-3.5 flex flex-col items-start gap-2.5 text-left"
+            style={{ background: 'var(--bg-card)', boxShadow: '0 1px 2px rgba(26,24,22,0.04), 0 6px 18px rgba(26,24,22,0.04)', border: '1px solid var(--border)' }}
           >
-            <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: stat.bg }}>
-              <stat.icon className="w-[18px] h-[18px]" style={{ color: stat.color }} />
+            <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: stat.bg }}>
+              <stat.icon className="w-[17px] h-[17px]" style={{ color: stat.color }} />
             </div>
-            <div>
-              <p className="text-[var(--text-muted)]" style={{ fontSize: 13, fontWeight: 500 }}>{stat.label}</p>
-              <p className="text-[var(--text-primary)]" style={{ fontSize: 18, fontWeight: 700, letterSpacing: '-0.01em' }}>{stat.value}</p>
+            <div className="min-w-0 w-full">
+              <p className="text-[var(--text-muted)]" style={{ fontSize: 12, fontWeight: 500 }}>{stat.label}</p>
+              <p className="text-[var(--text-primary)]" style={{ fontSize: 18, fontWeight: 750, letterSpacing: '-0.02em', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                <CountUp value={stat.num} format={stat.fmt} />
+              </p>
             </div>
           </motion.button>
         ))}
@@ -224,33 +263,40 @@ export function HomeDashboard() {
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: i * 0.03 }}
-                className="rounded-xl px-4 py-3 flex items-center gap-3"
-                style={{ background: 'var(--bg-card)', boxShadow: '0 1px 3px rgba(26,24,22,0.05)' }}
+                className="rounded-2xl px-4 py-3 flex items-center gap-3"
+                style={{ background: 'var(--bg-card)', boxShadow: '0 1px 2px rgba(26,24,22,0.04)', border: '1px solid var(--border)' }}
               >
                 <div
                   className="w-10 h-10 rounded-full flex items-center justify-center text-white flex-shrink-0"
-                  style={{ background: vendor.color, fontSize: 14, fontWeight: 700 }}
+                  style={{ background: `linear-gradient(135deg, ${vendor.color}cc, ${vendor.color})`, fontSize: 14, fontWeight: 700, boxShadow: `0 4px 10px ${vendor.color}44` }}
                 >
-                  {vendor.name.split(' ').map(w => w[0]).join('').substring(0, 2)}
+                  {vendor.name.split(/\s+/).filter(w => /^[\p{L}\p{N}]/u.test(w)).map(w => [...w][0]).join('').substring(0, 2).toUpperCase() || '?'}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-[var(--text-primary)] truncate" style={{ fontSize: 15, fontWeight: 600 }}>{vendor.name}</p>
-                  <p className="text-[var(--text-muted)]" style={{ fontSize: 13 }}>
-                    {ve ? `${ve.count} bills` : 'No bills'}
-                    {ve ? ` · ${formatShort(ve.total)}` : ''}
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="text-[var(--text-primary)] truncate" style={{ fontSize: 15, fontWeight: 650, margin: 0 }}>{vendor.name}</p>
+                    {ve && (
+                      <span className="text-[#5C9A6F] flex-shrink-0" style={{ fontSize: 14, fontWeight: 750, whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+                        +{formatTile(Math.round(ve.cut))}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[var(--text-muted)] truncate" style={{ fontSize: 12, margin: '1px 0 0' }}>
+                    <span style={{ color: vendor.color, fontWeight: 700 }}>{vendor.cutPercent}%</span>
+                    {' · '}
+                    {ve ? `${ve.count} bill${ve.count === 1 ? '' : 's'} · ${formatTile(Math.round(ve.total))}` : 'No bills this month'}
                   </p>
+                  {ve && totalEarnings > 0 && (
+                    <div className="mt-1.5 h-1 rounded-full overflow-hidden" style={{ background: 'var(--bg-muted)' }}>
+                      <motion.div
+                        initial={{ width: 0 }}
+                        animate={{ width: `${Math.max(4, (ve.cut / totalEarnings) * 100)}%` }}
+                        transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1], delay: 0.1 + i * 0.04 }}
+                        style={{ height: '100%', borderRadius: 999, background: vendor.color }}
+                      />
+                    </div>
+                  )}
                 </div>
-                <span
-                  className="px-2.5 py-1 rounded-full flex-shrink-0"
-                  style={{ background: vendor.color + '15', color: vendor.color, fontSize: 13, fontWeight: 700 }}
-                >
-                  {vendor.cutPercent}%
-                </span>
-                {ve && (
-                  <span className="text-[#5C9A6F] flex-shrink-0" style={{ fontSize: 14, fontWeight: 700 }}>
-                    +{formatShort(Math.round(ve.cut))}
-                  </span>
-                )}
                 <button onClick={() => openEditVendor(vendor.id)} className="p-1.5 rounded-md active:bg-[var(--bg-secondary)]">
                   <Pencil className="w-4 h-4 text-[#C4BFB6]" />
                 </button>
@@ -263,17 +309,17 @@ export function HomeDashboard() {
             .map(([id, ve]) => {
               const sample = monthBills.find(b => b.vendorId === id)!;
               return (
-                <div key={id} className="rounded-xl px-4 py-3 flex items-center gap-3"
-                  style={{ background: 'var(--bg-card)', boxShadow: '0 1px 3px rgba(26,24,22,0.05)', opacity: 0.8 }}>
+                <div key={id} className="rounded-2xl px-4 py-3 flex items-center gap-3"
+                  style={{ background: 'var(--bg-card)', border: '1px dashed var(--border)', opacity: 0.85 }}>
                   <div className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
                     style={{ background: 'var(--bg-secondary)', color: 'var(--text-muted)', fontSize: 14, fontWeight: 700 }}>×</div>
                   <div className="flex-1 min-w-0">
                     <p className="text-[var(--text-primary)] truncate" style={{ fontSize: 15, fontWeight: 600 }}>
                       {vendorNameFor(sample, state.vendors)} <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>(deleted)</span>
                     </p>
-                    <p className="text-[var(--text-muted)]" style={{ fontSize: 13 }}>{ve.count} bills · {formatShort(ve.total)}</p>
+                    <p className="text-[var(--text-muted)] truncate" style={{ fontSize: 12 }}>{ve.count} bill{ve.count === 1 ? '' : 's'} · {formatShort(ve.total)}</p>
                   </div>
-                  <span className="text-[#5C9A6F] flex-shrink-0" style={{ fontSize: 14, fontWeight: 700 }}>+{formatShort(Math.round(ve.cut))}</span>
+                  <span className="text-[#5C9A6F] flex-shrink-0" style={{ fontSize: 14, fontWeight: 700, whiteSpace: 'nowrap' }}>+{formatTile(Math.round(ve.cut))}</span>
                 </div>
               );
             })}

@@ -69,13 +69,16 @@ export function Layout() {
         </AnimatePresence>
       </div>
 
-      {/* Bottom tab bar — always fixed at bottom */}
+      {/* Bottom tab bar: frosted, with a pill that glides to the active tab. */}
       <nav style={{
         flexShrink: 0,
-        height: 64,
+        height: 'calc(66px + env(safe-area-inset-bottom, 0px))',
         paddingBottom: 'env(safe-area-inset-bottom, 0px)',
-        background: 'var(--nav-bg, #FFFFFF)',
+        background: 'var(--nav-glass, rgba(255,255,255,0.86))',
+        backdropFilter: 'blur(18px) saturate(1.4)',
+        WebkitBackdropFilter: 'blur(18px) saturate(1.4)',
         borderTop: '1px solid var(--nav-border, #F0EBE3)',
+        boxShadow: '0 -6px 24px rgba(26,24,22,0.05)',
         display: 'flex',
         alignItems: 'stretch',
         position: 'relative',
@@ -85,54 +88,47 @@ export function Layout() {
           const isActive = state.activeTab === tab.id;
           const Icon = tab.icon;
           return (
-            <button
+            <motion.button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              whileTap={{ scale: 0.9 }}
+              onClick={() => {
+                if (!isActive) { try { navigator.vibrate?.(8); } catch { /* not supported */ } }
+                setActiveTab(tab.id);
+              }}
+              aria-current={isActive ? 'page' : undefined}
               style={{
-                flex: 1,
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 3,
-                position: 'relative',
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer',
-                padding: '6px 0',
+                flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+                gap: 4, background: 'none', border: 'none', cursor: 'pointer', padding: '6px 0',
               }}
             >
-              {/* Active indicator — uses CSS not spring animation to avoid offset */}
-              {isActive && (
-                <div style={{
-                  position: 'absolute',
-                  top: 0,
-                  left: '50%',
-                  transform: 'translateX(-50%)',
-                  width: 32,
-                  height: 3,
-                  borderRadius: 9999,
-                  background: '#D97757',
-                }} />
-              )}
-              <Icon
-                style={{
-                  width: 22,
-                  height: 22,
-                  color: isActive ? '#D97757' : 'var(--text-muted, #ADA79F)',
-                  strokeWidth: isActive ? 2.2 : 1.6,
-                  flexShrink: 0,
-                }}
-              />
+              <span style={{ position: 'relative', width: 52, height: 30, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                {isActive && (
+                  <motion.span
+                    layoutId="nav-pill"
+                    transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+                    style={{ position: 'absolute', inset: 0, borderRadius: 999, background: 'rgba(217,119,87,0.14)' }}
+                  />
+                )}
+                <motion.span
+                  animate={{ y: isActive ? -1 : 0, scale: isActive ? 1.06 : 1 }}
+                  transition={{ type: 'spring', stiffness: 500, damping: 30 }}
+                  style={{ position: 'relative', display: 'flex' }}
+                >
+                  <Icon style={{
+                    width: 21, height: 21,
+                    color: isActive ? '#D97757' : 'var(--text-muted, #ADA79F)',
+                    strokeWidth: isActive ? 2.3 : 1.7,
+                  }} />
+                </motion.span>
+              </span>
               <span style={{
-                fontSize: 11,
-                fontWeight: isActive ? 600 : 400,
+                fontSize: 11, lineHeight: 1,
+                fontWeight: isActive ? 650 : 450,
                 color: isActive ? '#D97757' : 'var(--text-muted, #ADA79F)',
-                lineHeight: 1,
               }}>
                 {tab.label}
               </span>
-            </button>
+            </motion.button>
           );
         })}
       </nav>

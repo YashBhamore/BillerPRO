@@ -103,12 +103,13 @@ export function AllBills() {
       <div className="flex gap-2 overflow-x-auto pb-4 mb-2" style={{ scrollbarWidth: 'none' }}>
         <button
           onClick={() => setSelectedVendor(null)}
-          className="px-4 py-2 rounded-lg flex-shrink-0 whitespace-nowrap transition-all"
+          className="px-4 py-2 rounded-full flex-shrink-0 whitespace-nowrap transition-all"
           style={{
             fontSize: 14, fontWeight: 600,
             background: !selectedVendor ? 'var(--text-primary)' : 'var(--bg-card)',
             color: !selectedVendor ? 'var(--bg-card)' : 'var(--text-secondary)',
             border: !selectedVendor ? 'none' : '1px solid var(--border)',
+            boxShadow: !selectedVendor ? '0 4px 12px rgba(26,24,22,0.15)' : 'none',
           }}
         >
           All ({state.bills.length})
@@ -117,12 +118,13 @@ export function AllBills() {
           <button
             key={v.id}
             onClick={() => setSelectedVendor(selectedVendor === v.id ? null : v.id)}
-            className="px-4 py-2 rounded-lg flex-shrink-0 whitespace-nowrap transition-all"
+            className="px-4 py-2 rounded-full flex-shrink-0 whitespace-nowrap transition-all"
             style={{
               fontSize: 14, fontWeight: 600,
               background: selectedVendor === v.id ? v.color : 'var(--bg-card)',
               color: selectedVendor === v.id ? 'var(--bg-card)' : 'var(--text-secondary)',
               border: selectedVendor === v.id ? 'none' : '1px solid var(--border)',
+              boxShadow: selectedVendor === v.id ? `0 4px 12px ${v.color}55` : 'none',
             }}
           >
             {v.name}
@@ -153,10 +155,12 @@ export function AllBills() {
           const monthTotal = bills.reduce((s, b) => s + b.amount, 0);
           return (
             <div key={monthKey} className="mb-5">
-              <div className="flex items-center justify-between mb-2.5">
-                <p className="text-[var(--text-primary)]" style={{ fontSize: 16, fontWeight: 700 }}>{monthName}</p>
-                <p className="text-[var(--text-muted)]" style={{ fontSize: 14 }}>
-                  {bills.length} bills · {formatCurrency(monthTotal)}
+              {/* Stays pinned while scrolling through the month */}
+              <div className="flex items-center justify-between mb-2.5 -mx-5 px-5 py-2"
+                style={{ position: 'sticky', top: 0, zIndex: 5, background: 'var(--bg-glass, rgba(250,249,246,0.88))', backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)' }}>
+                <p className="text-[var(--text-primary)]" style={{ fontSize: 16, fontWeight: 750, margin: 0 }}>{monthName}</p>
+                <p className="text-[var(--text-muted)]" style={{ fontSize: 13, margin: 0, fontVariantNumeric: 'tabular-nums' }}>
+                  {bills.length} bill{bills.length === 1 ? '' : 's'} · {formatCurrency(monthTotal)}
                 </p>
               </div>
               <div className="space-y-2.5">
@@ -171,35 +175,37 @@ export function AllBills() {
                       key={b.id}
                       initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: idx * 0.03 }}
+                      transition={{ delay: Math.min(idx, 10) * 0.03 }}
+                      whileTap={{ scale: 0.98 }}
                       onClick={() => setSelectedBill(b.id)}
-                      className="rounded-xl px-4 py-3.5 cursor-pointer transition-all hover:shadow-md"
+                      className="rounded-2xl px-4 py-3.5 cursor-pointer transition-shadow hover:shadow-md relative overflow-hidden"
                       style={{
                         background: 'var(--bg-card)',
-                        boxShadow: '0 1px 3px rgba(26,24,22,0.05)',
-                        borderLeft: `3px solid ${vendor?.color || 'var(--border)'}`,
+                        boxShadow: '0 1px 2px rgba(26,24,22,0.04), 0 4px 14px rgba(26,24,22,0.04)',
+                        border: '1px solid var(--border)',
                       }}
                     >
-                      <div className="flex items-center justify-between mb-1">
-                        <span className="text-[var(--text-primary)]" style={{ fontSize: 16, fontWeight: 600 }}>{vendorNameFor(b, state.vendors)}{vendor ? '' : ' (deleted)'}</span>
-                        <span className="text-[var(--text-muted)]" style={{ fontSize: 13 }}>
+                      <span aria-hidden style={{ position: 'absolute', left: 0, top: 10, bottom: 10, width: 3, borderRadius: 999, background: vendor?.color || 'var(--border)' }} />
+                      <div className="flex items-center justify-between gap-3 mb-1">
+                        <span className="text-[var(--text-primary)] truncate" style={{ fontSize: 16, fontWeight: 650 }}>{vendorNameFor(b, state.vendors)}{vendor ? '' : ' (deleted)'}</span>
+                        <span className="text-[var(--text-muted)] flex-shrink-0" style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
                           {undated
                             ? <span className="inline-flex items-center gap-1" style={{ color: '#B57D52' }}><AlertTriangle className="w-3.5 h-3.5" /> Fix date</span>
                             : <>{formatBillDate(b.date, { pad: false, year: false })}{check === 'ambiguous' && <span style={{ color: '#B57D52', fontWeight: 600 }}> · check</span>}</>}
                         </span>
                       </div>
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <span className="text-[var(--text-muted)]" style={{ fontSize: 14 }}>{b.customerName}</span>
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <span className="text-[var(--text-muted)] block truncate" style={{ fontSize: 14 }}>{b.customerName}</span>
                           {billNo && (
                             <span className="block" style={{ fontSize: 11, color: '#ADA79F', marginTop: 1 }}>
                               Bill #{billNo}
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-3">
-                          <span className="text-[var(--text-primary)]" style={{ fontSize: 17, fontWeight: 700 }}>{formatCurrency(b.amount)}</span>
-                          <span className="text-[#5C9A6F]" style={{ fontSize: 14, fontWeight: 600 }}>+{formatCurrency(cut)}</span>
+                        <div className="flex flex-col items-end flex-shrink-0" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                          <span className="text-[var(--text-primary)]" style={{ fontSize: 17, fontWeight: 750, whiteSpace: 'nowrap', letterSpacing: '-0.01em' }}>{formatCurrency(b.amount)}</span>
+                          <span className="px-1.5 rounded-md" style={{ fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap', color: '#5C9A6F', background: 'rgba(92,154,111,0.12)', marginTop: 2 }}>+{formatCurrency(cut)}</span>
                         </div>
                       </div>
                     </motion.div>
