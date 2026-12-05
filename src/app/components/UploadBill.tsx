@@ -459,7 +459,7 @@ export function UploadBill() {
         <div style={{ minWidth: 0 }}>
           <h2 style={{ fontSize: 24, fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--text-primary)', margin: '0 0 4px' }}>Upload Bill</h2>
           <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: 0, lineHeight: 1.45 }}>
-            Add a PDF or a photo. The AI reads the details for you.
+            The AI reads the details for you.
           </p>
         </div>
         <div style={{
@@ -514,7 +514,7 @@ export function UploadBill() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '14px 0', padding: '10px 14px', borderRadius: 14, background: 'rgba(92,154,111,0.10)', border: '1px solid rgba(92,154,111,0.2)' }}>
                 <ShieldCheck style={{ width: 16, height: 16, color: '#5C9A6F', flexShrink: 0 }} />
                 <p style={{ fontSize: 12, color: '#5C9A6F', margin: 0, lineHeight: 1.4 }}>
-                  <strong>Privacy protected:</strong> Bank account numbers & IFSC codes are automatically masked before any data is sent to AI
+                  Bank details are hidden before the AI reads your bill
                 </p>
               </div>
             )}

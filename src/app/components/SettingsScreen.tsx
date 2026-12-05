@@ -159,7 +159,7 @@ export function SettingsScreen() {
           <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.06em', margin: '0 0 4px' }}>CLOUD BACKUP & SYNC</p>
           {cloud.status.signedIn ? (
             <>
-              <p style={{ fontSize: 13, color: '#5C9A6F', margin: '0 0 12px', fontWeight: 500, overflowWrap: 'anywhere' }}>● {cloud.status.email}</p>
+              <p style={{ fontSize: 13, color: '#5C9A6F', margin: '0 0 12px', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>● {cloud.status.email}</p>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '10px 12px', borderRadius: 12, background: 'var(--bg-secondary)', marginBottom: 10 }}>
                 <p style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', margin: 0 }}>{state.bills.length} bill{state.bills.length === 1 ? '' : 's'} · {state.vendors.length} vendor{state.vendors.length === 1 ? '' : 's'}</p>
                 {cloud.status.syncing
@@ -174,10 +174,10 @@ export function SettingsScreen() {
                         <CheckCircle2 style={{ width: 13, height: 13 }} /> Synced {timeAgo(cloud.lastSyncAt).toLowerCase()}
                       </span>}
               </div>
-              <p style={{ fontSize: 11, color: '#ADA79F', margin: '0 0 10px', lineHeight: 1.5, padding: '0 4px' }}>
-                Every change is saved to your account. On a new phone, open BillerPRO and sign in with this same Google account to get all your bills back.
-                {cloud.status.tooBig > 0 && ` ${cloud.status.tooBig} very large record${cloud.status.tooBig > 1 ? 's are' : ' is'} kept on this phone only.`}
-              </p>
+              <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 10px', padding: '0 4px' }}>New phone? Sign in with this account.</p>
+              {cloud.status.tooBig > 0 && (
+                <p style={{ fontSize: 12, color: '#B57D52', margin: '-4px 0 10px', padding: '0 4px' }}>{cloud.status.tooBig} large record{cloud.status.tooBig > 1 ? 's' : ''} kept on this phone only</p>
+              )}
               <div style={{ display: 'flex', gap: 8 }}>
                 <button disabled={cloud.status.syncing} onClick={() => cloud.syncNow()}
                   style={{ flex: 1, padding: '11px 0', borderRadius: 12, border: 'none', cursor: 'pointer', background: 'var(--bg-secondary)', color: 'var(--text-secondary)', fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
@@ -195,9 +195,7 @@ export function SettingsScreen() {
             </>
           ) : (
             <>
-              <p style={{ fontSize: 13, color: '#ADA79F', margin: '0 0 12px', lineHeight: 1.5 }}>
-                Keep your bills safe if this phone is lost or changed. Sign in with Google, and every bill is saved to your account and appears on any phone you sign in on.
-              </p>
+              <p style={{ fontSize: 13, color: 'var(--text-muted)', margin: '0 0 12px' }}>Your bills, safe on any phone.</p>
               <button disabled={cloudBusy}
                 onClick={async () => {
                   setCloudBusy(true);
@@ -214,7 +212,7 @@ export function SettingsScreen() {
                   : <><svg width="15" height="15" viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57C21.36 18.52 22.56 15.59 22.56 12.25z" fill="#fff"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#fff"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#fff"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#fff"/></svg> Sign in with Google</>}
               </button>
               {state.cloud.userId && state.cloud.email && (
-                <p style={{ fontSize: 11, color: '#ADA79F', margin: '8px 0 0', textAlign: 'center' }}>Last synced as {state.cloud.email}</p>
+                <p style={{ fontSize: 11, color: 'var(--text-muted)', margin: '8px 0 0', textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>Last used: {state.cloud.email}</p>
               )}
             </>
           )}
@@ -289,7 +287,7 @@ export function SettingsScreen() {
       {/* ── PROFILE (printed on statements) ─────────────────────────────── */}
       <div style={{ borderRadius: 20, padding: '18px 16px', marginBottom: 16, background: 'var(--bg-card)', boxShadow: '0 1px 2px rgba(26,24,22,0.04), 0 6px 18px rgba(26,24,22,0.04)', border: '1px solid var(--border)' }}>
         <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.06em', margin: '0 0 4px' }}>YOUR DETAILS</p>
-        <p style={{ fontSize: 12, color: '#ADA79F', margin: '0 0 12px' }}>Shown as "Prepared by" on statements you send to vendors</p>
+        <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '0 0 12px' }}>Printed on your statements</p>
         {[
           { label: 'Your name', value: profileName, set: setProfileName, ph: 'e.g. Ramesh Mehta' },
           { label: 'Business name', value: profileBiz, set: setProfileBiz, ph: 'e.g. Mehta Trading Co.' },
@@ -474,16 +472,16 @@ export function SettingsScreen() {
           }}
         />
         {[
-          { label: 'Create statement', sub: 'By vendor and period, share on WhatsApp', action: () => {
+          { label: 'Create statement', sub: 'Share or download by vendor', action: () => {
             if (!state.bills.length) { toast.error('No bills yet'); return; }
             setShowExport(true);
           }},
-          { label: 'Download backup file', sub: 'Save this to restore your data later', action: () => {
+          { label: 'Download backup file', sub: 'Keep a copy of everything', action: () => {
             if (!state.bills.length && !state.vendors.length) { toast.error('Nothing to back up yet'); return; }
             const n = exportBackupJSON(state);
             toast.success(`Backup saved: ${n} bill${n === 1 ? '' : 's'}. Keep this file safe.`);
           }},
-          { label: 'Restore from backup', sub: 'Add bills back from a backup file', action: () => {
+          { label: 'Restore from backup', sub: 'Add bills from a backup file', action: () => {
             restoreInputRef.current?.click();
           }},
         ].map((item, i, arr) => (
@@ -559,7 +557,7 @@ export function SettingsScreen() {
                   ))}
                 </div>
                 <p style={{ fontSize: 12, color: '#ADA79F', textAlign: 'center', margin: '0 0 20px', lineHeight: 1.5 }}>
-                  Bills linked to {selectedIds.size > 1 ? 'these vendors' : 'this vendor'} will lose their earnings calculation. This cannot be undone.
+                  Their bills stay, at the rate they were saved with.
                 </p>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

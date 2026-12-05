@@ -9,14 +9,25 @@ const readNum = (k: string) => { try { return Number(localStorage.getItem(k)) ||
 const writeKey = (k: string, v: string | null) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* blocked */ } };
 const mmss = (ms: number) => { const t = Math.ceil(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 import { toast } from 'sonner';
-import { ChevronLeft, Fingerprint, FolderOpen } from 'lucide-react';
+import { ChevronLeft, Fingerprint, FolderOpen, Loader2, CheckCircle2 } from 'lucide-react';
 
 const ACCENT = '#D97757';
-type View = 'welcome' | 'create-account' | 'pin-setup' | 'pin-login';
+type View = 'welcome' | 'create-account' | 'pin-setup' | 'pin-login' | 'restore';
+// Set just before leaving for Google from the welcome screen, so the app
+// knows on return that this phone is restoring an account, not starting one.
+const RESTORE_KEY = 'billerpro_restore';
+
+const GoogleG = ({ size = 16, color = '#fff' }: { size?: number; color?: string }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden><path fill={color} d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57C21.36 18.52 22.56 15.59 22.56 12.25zM12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23zM5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84zM12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+);
 
 export function LoginPage() {
-  const { login, setUserProfile } = useApp();
+  const { login, setUserProfile, cloud, state } = useApp();
   const [view, setView] = useState<View>('welcome');
+  const [restoring, setRestoring] = useState(() => { try { return localStorage.getItem(RESTORE_KEY) === '1'; } catch { return false; } });
+  const [restoreSlow, setRestoreSlow] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const stopRestoring = () => { writeKey(RESTORE_KEY, null); setRestoring(false); };
   const [pin, setPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [name, setName] = useState('');
@@ -35,8 +46,31 @@ export function LoginPage() {
   const savedName = localStorage.getItem('billerpro_username') || '';
 
   useEffect(() => {
-    if (savedPin && savedName) setView('pin-login');
+    if (savedPin && savedName) { if (restoring) stopRestoring(); setView('pin-login'); return; }
+    if (!restoring) return;
+    // Back from Google without signing in (e.g. tapped Cancel): stay on welcome.
+    const q = new URLSearchParams(window.location.search);
+    if (q.has('error_description') && !q.has('code')) { stopRestoring(); return; }
+    setView('restore');
   }, []);
+
+  // If sign-in never completes, offer a way out instead of a spinner forever.
+  useEffect(() => {
+    if (view !== 'restore' || cloud.status.signedIn) return;
+    setRestoreSlow(false);
+    const t = setTimeout(() => setRestoreSlow(true), 15000);
+    return () => clearTimeout(t);
+  }, [view, cloud.status.signedIn]);
+
+  const startGoogleRestore = async () => {
+    setGoogleBusy(true);
+    writeKey(RESTORE_KEY, '1');
+    try { await cloud.signIn(); }   // leaves the page for Google
+    catch {
+      stopRestoring(); setGoogleBusy(false);
+      toast.error('Could not open Google sign-in. Check your internet and try again.');
+    }
+  };
 
   useEffect(() => {
     if (view === 'pin-login' && pin.length === 4) {
@@ -66,7 +100,15 @@ export function LoginPage() {
 
   useEffect(() => {
     if (isConfirmStep && confirmPin.length === 4) {
-      if (pin === confirmPin) {
+      if (pin === confirmPin && restoring) {
+        // Restored from the cloud: the profile arrived with the bills, so it
+        // is not overwritten here. Only the PIN is new; it stays on this phone.
+        const first = (state.user.name || '').split(' ')[0];
+        localStorage.setItem('billerpro_pin', pin);
+        localStorage.setItem('billerpro_username', state.user.name || 'there');
+        stopRestoring();
+        setTimeout(() => { login(); toast.success(first ? `Welcome back, ${first}!` : 'Welcome back!'); }, 300);
+      } else if (pin === confirmPin) {
         localStorage.setItem('billerpro_pin', pin);
         localStorage.setItem('billerpro_username', name);
         setUserProfile({ name, businessName: business || name + "'s Business", email: '' });
@@ -103,6 +145,7 @@ export function LoginPage() {
     localStorage.removeItem('billerpro_username');
     localStorage.removeItem('billerpro_state');
     localStorage.removeItem('billerpro_drive_email');
+    localStorage.removeItem(RESTORE_KEY);
     // Cloud sign-in too, or the new account would sync the old one's bills.
     Object.keys(localStorage).filter(k => k.startsWith('sb-')).forEach(k => localStorage.removeItem(k));
     setPin('');
@@ -268,7 +311,18 @@ export function LoginPage() {
                     background: `linear-gradient(135deg, ${ACCENT}, #C4613C)`,
                     fontSize: 17, fontWeight: 600, boxShadow: '0 6px 20px rgba(217,119,87,0.35)', marginBottom: 12,
                   }}>Get Started</motion.button>
-                <p style={{ textAlign: 'center', color: '#C4BFB6', fontSize: 13, margin: 0 }}>Private · No account needed · Data stays on device</p>
+                {cloud.status.available && (
+                  <motion.button whileTap={{ scale: 0.97 }} onClick={startGoogleRestore} disabled={googleBusy}
+                    style={{
+                      width: '100%', padding: '14px 0', borderRadius: 20, cursor: 'pointer', marginBottom: 14,
+                      background: '#FFFFFF', border: '1px solid #E8E2D9', color: '#1A1816', fontSize: 15, fontWeight: 600,
+                      display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, boxShadow: '0 2px 10px rgba(26,24,22,0.06)',
+                    }}>
+                    {googleBusy ? <Loader2 size={17} color="#8B8579" style={{ animation: 'spin 1s linear infinite' }} /> : <GoogleG size={17} color="#4285F4" />}
+                    I already use BillerPRO
+                  </motion.button>
+                )}
+                <p style={{ textAlign: 'center', color: '#ADA79F', fontSize: 12, margin: 0 }}>Private · Works offline</p>
               </motion.div>
             </div>
           </motion.div>
@@ -314,7 +368,7 @@ export function LoginPage() {
             initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 30 }}
             style={{ height: '100%', display: 'flex', flexDirection: 'column', padding: '56px 28px 32px' }}
           >
-            <button onClick={() => { setView('create-account'); setPin(''); setConfirmPin(''); }}
+            <button onClick={() => { setView(restoring ? 'restore' : 'create-account'); setPin(''); setConfirmPin(''); }}
               style={{ alignSelf: 'flex-start', display: 'flex', alignItems: 'center', gap: 4, color: '#8B8579', fontSize: 14, background: 'none', border: 'none', cursor: 'pointer', marginBottom: 32 }}>
               <ChevronLeft size={16} /> Back
             </button>
@@ -327,12 +381,92 @@ export function LoginPage() {
                 {!isConfirmStep ? 'Create your PIN' : 'Confirm your PIN'}
               </h2>
               <p style={{ color: '#8B8579', fontSize: 15, margin: 0 }}>
-                {!isConfirmStep ? '4-digit PIN to protect your data' : 'Enter the same PIN again'}
+                {!isConfirmStep ? (restoring ? 'A PIN to lock BillerPRO on this phone' : '4-digit PIN to protect your data') : 'Enter the same PIN again'}
               </p>
               <PinDots value={activePin} shaking={shake} />
             </div>
 
             <Keypad />
+          </motion.div>
+        )}
+
+        {/* ══ RESTORE FROM CLOUD (new phone, signed in with Google) ══ */}
+        {view === 'restore' && (
+          <motion.div key="restore"
+            initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }}
+            style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '48px 28px 32px', textAlign: 'center' }}
+          >
+            {(() => {
+              const done = cloud.status.signedIn && !!state.cloud.lastSyncAt;
+              const hasData = state.bills.length > 0 || !!state.user.name;
+              const n = state.bills.length;
+              const spinner = (text: string) => (
+                <>
+                  <Loader2 size={34} color={ACCENT} style={{ animation: 'spin 1s linear infinite', marginBottom: 18 }} />
+                  <h2 style={{ fontSize: 22, fontWeight: 700, color: '#1A1816', margin: '0 0 6px' }}>{text}</h2>
+                  {cloud.status.email && <p style={{ color: '#8B8579', fontSize: 14, margin: 0 }}>{cloud.status.email}</p>}
+                </>
+              );
+              if (!cloud.status.signedIn) {
+                return restoreSlow ? (
+                  <>
+                    <h2 style={{ fontSize: 22, fontWeight: 700, color: '#1A1816', margin: '0 0 8px' }}>Sign-in did not finish</h2>
+                    <p style={{ color: '#8B8579', fontSize: 14, margin: '0 0 24px' }}>Check your internet and try again.</p>
+                    <motion.button whileTap={{ scale: 0.97 }} onClick={startGoogleRestore}
+                      style={{ width: '100%', padding: '15px 0', borderRadius: 16, border: 'none', cursor: 'pointer', color: '#fff', fontSize: 16, fontWeight: 600, background: `linear-gradient(135deg, ${ACCENT}, #C4613C)` }}>
+                      Try again
+                    </motion.button>
+                    <button onClick={() => { stopRestoring(); setView('welcome'); }}
+                      style={{ marginTop: 14, color: '#8B8579', fontSize: 14, background: 'none', border: 'none', cursor: 'pointer' }}>Start fresh instead</button>
+                  </>
+                ) : spinner('Signing you in…');
+              }
+              if (!done) {
+                return cloud.status.error ? (
+                  <>
+                    <h2 style={{ fontSize: 22, fontWeight: 700, color: '#1A1816', margin: '0 0 8px' }}>Could not get your bills</h2>
+                    <p style={{ color: '#8B8579', fontSize: 14, margin: '0 0 24px' }}>{cloud.status.error}</p>
+                    <motion.button whileTap={{ scale: 0.97 }} onClick={() => cloud.syncNow()}
+                      style={{ width: '100%', padding: '15px 0', borderRadius: 16, border: 'none', cursor: 'pointer', color: '#fff', fontSize: 16, fontWeight: 600, background: `linear-gradient(135deg, ${ACCENT}, #C4613C)` }}>
+                      Try again
+                    </motion.button>
+                  </>
+                ) : spinner('Getting your bills…');
+              }
+              if (!hasData) {
+                return (
+                  <>
+                    <h2 style={{ fontSize: 22, fontWeight: 700, color: '#1A1816', margin: '0 0 8px' }}>No bills in this account yet</h2>
+                    <p style={{ color: '#8B8579', fontSize: 14, margin: '0 0 24px' }}>{cloud.status.email}</p>
+                    <motion.button whileTap={{ scale: 0.97 }} onClick={() => { stopRestoring(); setView('create-account'); }}
+                      style={{ width: '100%', padding: '15px 0', borderRadius: 16, border: 'none', cursor: 'pointer', color: '#fff', fontSize: 16, fontWeight: 600, background: `linear-gradient(135deg, ${ACCENT}, #C4613C)` }}>
+                      Continue setup
+                    </motion.button>
+                  </>
+                );
+              }
+              return (
+                <>
+                  <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: 'spring', stiffness: 400, damping: 22 }}
+                    style={{ width: 72, height: 72, borderRadius: 999, background: 'rgba(92,154,111,0.14)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: 18 }}>
+                    <CheckCircle2 size={38} color="#5C9A6F" />
+                  </motion.div>
+                  <h2 style={{ fontSize: 24, fontWeight: 800, color: '#1A1816', margin: '0 0 6px' }}>Welcome back{state.user.name ? `, ${(state.user.name || '').split(' ')[0]}` : ''}</h2>
+                  <p style={{ color: '#5C9A6F', fontSize: 15, fontWeight: 600, margin: '0 0 4px' }}>{n} bill{n === 1 ? '' : 's'} restored</p>
+                  <p style={{ color: '#8B8579', fontSize: 13, margin: '0 0 28px' }}>{cloud.status.email}</p>
+                  <motion.button whileTap={{ scale: 0.97 }} onClick={() => { setPin(''); setConfirmPin(''); setView('pin-setup'); }}
+                    style={{ width: '100%', padding: '15px 0', borderRadius: 16, border: 'none', cursor: 'pointer', color: '#fff', fontSize: 16, fontWeight: 600, background: `linear-gradient(135deg, ${ACCENT}, #C4613C)`, boxShadow: '0 6px 20px rgba(217,119,87,0.3)' }}>
+                    Set a PIN for this phone
+                  </motion.button>
+                </>
+              );
+            })()}
+            {cloud.status.signedIn && (
+              <button onClick={async () => { await cloud.signOut().catch(() => {}); stopRestoring(); setView('welcome'); }}
+                style={{ marginTop: 18, color: '#ADA79F', fontSize: 13, background: 'none', border: 'none', cursor: 'pointer' }}>
+                Use a different account
+              </button>
+            )}
           </motion.div>
         )}
 

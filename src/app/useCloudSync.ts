@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { type CloudBook, type SyncData, type SyncIO, link, observe, syncOnce } from './cloudSync';
 import { cloudConfigured, getSupabase, returningFromSignIn, supabaseBackend } from './supabase';
 
-interface SyncedState extends SyncData { cloud: CloudBook }
+interface SyncedState extends SyncData { cloud: CloudBook; isLoggedIn?: boolean }
 
 export interface CloudStatus {
   available: boolean;     // configured in this build
@@ -63,10 +63,15 @@ export function useCloudSync<S extends SyncedState>(
           now: () => new Date().toISOString(),
         };
         const firstTime = !stateRef.current.cloud.lastSyncAt;
+        const before = stateRef.current.bills.length;
         const r = await syncOnce(io, supabaseBackend(sb));
         setStatus(s => ({ ...s, error: null, tooBig: r.tooBig }));
-        if (firstTime) { const n = stateRef.current.bills.length; toast.success(`Cloud backup is on. ${n} bill${n === 1 ? '' : 's'} saved to your account`); }
-        else if (manual) toast.success('Synced');
+        const n = stateRef.current.bills.length;
+        const plural = `${n} bill${n === 1 ? '' : 's'}`;
+        // The login screen shows its own restore message.
+        if (firstTime && stateRef.current.isLoggedIn !== false) {
+          toast.success(before === 0 && n > 0 ? `Welcome back. ${plural} restored` : `Cloud backup is on. ${plural} saved to your account`);
+        } else if (manual) toast.success('Synced');
       } while (again.current);
     } catch (err: any) {
       console.error('Cloud sync failed:', err);
@@ -106,7 +111,7 @@ export function useCloudSync<S extends SyncedState>(
     // Back from Google with an error (e.g. the user tapped Cancel).
     const params = new URLSearchParams(window.location.search);
     if (params.has('error_description') && !params.has('code')) {
-      toast.error('Google sign-in did not finish. Your bills are untouched. Try again from Settings.');
+      toast.error('Google sign-in did not finish. Your bills are untouched. Please try again.');
       window.history.replaceState({}, '', window.location.pathname);
       return;
     }

@@ -1,3 +1,7 @@
 @import './fonts.css';
 @import './tailwind.css';
 @import './theme.css';
+
+/* Used by inline spinners (animation: spin 1s linear infinite). Tailwind only
+   emits this keyframe when the animate-spin class appears, which it does not. */
+@keyframes spin { to { transform: rotate(360deg); } }
