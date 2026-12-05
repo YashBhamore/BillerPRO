@@ -11,6 +11,8 @@ import {
   mergeById, mergeNewest, newId, BACKUP_MARKER,
 } from './ledger';
 import { readStored, upgradeStoredData, repairProfile } from './persistence';
+import { type CloudBook, emptyBook, readBook } from './cloudSync';
+import { useCloudSync } from './useCloudSync';
 
 // Re-exported so existing component imports keep working.
 export type { Bill, Vendor, BackupData } from './ledger';
@@ -44,6 +46,7 @@ export interface AppState {
   claudeApiKey: string;
   driveClientId: string;
   driveStatus: DriveStatus;
+  cloud: CloudBook;   // cloud-sync bookkeeping (see cloudSync.ts); empty until signed in
 }
 
 const VENDOR_COLORS = ['#D97757','#5C9A6F','#D4A853','#C45C4A','#9B7E6B','#7BA5B5','#B57D52','#6B8F71'];
@@ -86,6 +89,7 @@ const defaultState: AppState = {
     syncing: false,
     syncError: null,
   },
+  cloud: emptyBook(),
 };
 
 function loadState(): AppState {
@@ -119,6 +123,7 @@ function loadState(): AppState {
       syncing: false,
       syncError: null,
     },
+    cloud: readBook(saved.cloud),
   };
 }
 
@@ -138,6 +143,7 @@ export function pickPersistable(state: AppState) {
       rootFolderId: state.driveStatus.rootFolderId,
       billsFolderId: state.driveStatus.billsFolderId,
     },
+    cloud: state.cloud,
   };
 }
 
@@ -205,6 +211,7 @@ interface AppContextType {
   getTotalBillsForMonth: (month: string) => number;
   setDriveClientId: (id: string) => void;
   restoreBackup: (data: BackupData) => { added: number; skipped: number; rejected: number };
+  cloud: ReturnType<typeof useCloudSync>;
 }
 
 const AppContext = createContext<AppContextType | null>(null);
@@ -217,6 +224,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // which React may run more than once or later than expected.
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  // Off (and never loaded) unless Supabase is configured for this build.
+  const cloud = useCloudSync(state, setState, stateRef);
 
   // Persist on every change. A failed write (storage full, private mode) used
   // to throw out of this effect and blank the whole app; now it warns once.
@@ -500,7 +510,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setUserProfile, setTheme, setClaudeApiKey,
       connectDrive, disconnectDrive, loadFromDrive,
       getVendor, cutFor, getBillsForMonth, getEarningsForMonth, getTotalBillsForMonth, setDriveClientId,
-      restoreBackup,
+      restoreBackup, cloud,
     }}>
       {children}
     </AppContext.Provider>

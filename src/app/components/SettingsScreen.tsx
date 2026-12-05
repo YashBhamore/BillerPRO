@@ -31,8 +31,9 @@ export function SettingsScreen() {
     state, setUserProfile, setMonthlyTarget,
     addVendor, updateVendor, deleteVendor, logout, setTheme,
     connectDrive, disconnectDrive, loadFromDrive, setDriveClientId,
-    restoreBackup,
+    restoreBackup, cloud,
   } = useApp();
+  const [cloudBusy, setCloudBusy] = useState(false);
 
   const restoreInputRef = React.useRef<HTMLInputElement>(null);
   const [showExport, setShowExport] = useState(false);
@@ -132,6 +133,74 @@ export function SettingsScreen() {
   return (
     <div style={{ padding: '24px 20px 100px' }}>
       <h2 style={{ fontSize: 22, fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 20px' }}>Settings</h2>
+
+      {/* ── CLOUD BACKUP & SYNC (only in builds configured for it) ─────────── */}
+      {cloud.status.available && (
+        <div style={{ borderRadius: 18, padding: '18px 16px', marginBottom: 16, background: 'var(--bg-card)', boxShadow: '0 1px 3px rgba(26,24,22,0.08)' }}>
+          <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.06em', margin: '0 0 4px' }}>CLOUD BACKUP & SYNC</p>
+          {cloud.status.signedIn ? (
+            <>
+              <p style={{ fontSize: 13, color: '#5C9A6F', margin: '0 0 12px', fontWeight: 500, overflowWrap: 'anywhere' }}>● {cloud.status.email}</p>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '10px 12px', borderRadius: 12, background: 'var(--bg-secondary)', marginBottom: 10 }}>
+                <p style={{ fontSize: 12, fontWeight: 600, color: 'var(--text-secondary)', margin: 0 }}>{state.bills.length} bills · {state.vendors.length} vendors</p>
+                {cloud.status.syncing
+                  ? <span style={{ display: 'flex', alignItems: 'center', gap: 5, color: '#D97757', fontSize: 11 }}>
+                      <Loader2 style={{ width: 13, height: 13, animation: 'spin 1s linear infinite' }} /> Syncing…
+                    </span>
+                  : cloud.status.error
+                    ? <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#C45C4A', fontSize: 11, textAlign: 'right' }}>
+                        <AlertCircle style={{ width: 13, height: 13, flexShrink: 0 }} /> {cloud.status.error}
+                      </span>
+                    : <span style={{ display: 'flex', alignItems: 'center', gap: 4, color: '#5C9A6F', fontSize: 11 }}>
+                        <CheckCircle2 style={{ width: 13, height: 13 }} /> Synced {timeAgo(cloud.lastSyncAt).toLowerCase()}
+                      </span>}
+              </div>
+              <p style={{ fontSize: 11, color: '#ADA79F', margin: '0 0 10px', lineHeight: 1.5, padding: '0 4px' }}>
+                Every change is saved to your account. On a new phone, open BillerPRO and sign in with this same Google account to get all your bills back.
+                {cloud.status.tooBig > 0 && ` ${cloud.status.tooBig} very large record${cloud.status.tooBig > 1 ? 's are' : ' is'} kept on this phone only.`}
+              </p>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button disabled={cloud.status.syncing} onClick={() => cloud.syncNow()}
+                  style={{ flex: 1, padding: '11px 0', borderRadius: 12, border: 'none', cursor: 'pointer', background: 'var(--bg-secondary)', color: 'var(--text-secondary)', fontSize: 13, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                  <RefreshCw style={{ width: 14, height: 14 }} /> Sync now
+                </button>
+                <button onClick={async () => {
+                    if (!window.confirm('Sign out of cloud sync on this phone?\n\nYour bills stay on this phone. Changes made while signed out are uploaded when you sign in again.')) return;
+                    await cloud.signOut().catch(() => {});
+                    toast.success('Signed out — bills kept on this phone');
+                  }}
+                  style={{ padding: '11px 14px', borderRadius: 12, border: 'none', cursor: 'pointer', background: '#FBF0EE', color: '#C45C4A', fontSize: 13, fontWeight: 600 }}>
+                  Sign out
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p style={{ fontSize: 13, color: '#ADA79F', margin: '0 0 12px', lineHeight: 1.5 }}>
+                Keep your bills safe if this phone is lost or changed. Sign in with Google, and every bill is saved to your account and appears on any phone you sign in on.
+              </p>
+              <button disabled={cloudBusy}
+                onClick={async () => {
+                  setCloudBusy(true);
+                  try { await cloud.signIn(); }   // leaves the page for Google
+                  catch (err) {
+                    console.error(err);
+                    toast.error('Could not open Google sign-in. Check your internet and try again.');
+                    setCloudBusy(false);
+                  }
+                }}
+                style={{ width: '100%', padding: '12px 0', borderRadius: 12, border: 'none', cursor: 'pointer', background: '#4285F4', color: '#fff', fontSize: 14, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, opacity: cloudBusy ? 0.7 : 1 }}>
+                {cloudBusy
+                  ? <><Loader2 style={{ width: 15, height: 15, animation: 'spin 1s linear infinite' }} /> Opening Google…</>
+                  : <><svg width="15" height="15" viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57C21.36 18.52 22.56 15.59 22.56 12.25z" fill="#fff"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#fff"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#fff"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#fff"/></svg> Sign in with Google</>}
+              </button>
+              {state.cloud.userId && state.cloud.email && (
+                <p style={{ fontSize: 11, color: '#ADA79F', margin: '8px 0 0', textAlign: 'center' }}>Last synced as {state.cloud.email}</p>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       {/* ── GOOGLE DRIVE ──────────────────────────────────────────────────── */}
       <div style={{ borderRadius: 18, padding: '18px 16px', marginBottom: 16, background: 'var(--bg-card)', boxShadow: '0 1px 3px rgba(26,24,22,0.08)' }}>

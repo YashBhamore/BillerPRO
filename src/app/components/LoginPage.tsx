@@ -103,6 +103,8 @@ export function LoginPage() {
     localStorage.removeItem('billerpro_username');
     localStorage.removeItem('billerpro_state');
     localStorage.removeItem('billerpro_drive_email');
+    // Cloud sign-in too, or the new account would sync the old one's bills.
+    Object.keys(localStorage).filter(k => k.startsWith('sb-')).forEach(k => localStorage.removeItem(k));
     setPin('');
     setConfirmPin('');
     setView('welcome');
