@@ -5,3 +5,7 @@
 /* Used by inline spinners (animation: spin 1s linear infinite). Tailwind only
    emits this keyframe when the animate-spin class appears, which it does not. */
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Behind the pinned #root (e.g. under the iPhone home indicator): same
+   colour as the app, in light and dark mode. */
+html, body { background: var(--bg, #FAF9F6); }

@@ -72,7 +72,7 @@ export default function App() {
       <ThemeApplier />
       <div
         style={{
-          height: '100dvh',
+          height: '100%',
           width: '100%',
           display: 'flex',
           alignItems: 'center',
@@ -84,7 +84,7 @@ export default function App() {
         <div
           style={{
             width: '100%',
-            height: '100dvh',
+            height: '100%',
             maxWidth: 430,
             overflow: 'hidden',
             background: 'var(--bg, #FAF9F6)',
