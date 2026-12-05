@@ -299,10 +299,15 @@ export function quickExtractBillNumber(rawText: string): string | null {
     /Voucher\s*No\.?\s*[:#.\-]?\s*([A-Z0-9][A-Z0-9/\-]{1,24})/i,
     /Tax\s*Invoice\s*No\.?\s*[:#.\-]?\s*([A-Z0-9][A-Z0-9/\-]{1,24})/i,
     /\bNo\.?\s*[:#]\s*([A-Z0-9][A-Z0-9/\-]{1,24})\b/i,
+    // Two-column layouts print the labels first, then the values:
+    // "Invoice No Invoice Date : : 5158 26/02/2026" (F & F DECOR's software).
+    /Invoice\s*No\.?(?:\s+[A-Za-z.]+){1,3}?\s*(?::\s*){1,3}([A-Z0-9][A-Z0-9/\-]{1,24})/i,
+    /Bill\s*No\.?(?:\s+[A-Za-z.]+){1,3}?\s*(?::\s*){1,3}([A-Z0-9][A-Z0-9/\-]{1,24})/i,
   ];
   for (const p of patterns) {
     const num = rawText.match(p)?.[1]?.trim().replace(/[),.;:]+$/, '');
-    if (num && num.length >= 2 && num.length <= 25 && /\d/.test(num)) return num;
+    const isDate = /^\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4}$/.test(num || '');
+    if (num && !isDate && num.length >= 2 && num.length <= 25 && /\d/.test(num)) return num;
   }
   return null;
 }

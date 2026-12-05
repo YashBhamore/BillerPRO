@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import {
   billCut, cutPercentFor, withSnapshots, vendorNameFor, sumCut,
   parseAmount, toISODate, isValidISODate, formatBillDate,
-  matchVendor, findDuplicate, preCheckDuplicate, normalizeBillNo,
+  matchVendor, findDuplicate, preCheckDuplicate, normalizeBillNo, quickExtractBillNumber,
   resolveRange, buildStatement, sanitizeImportedBill, normalizeStoredBill, newId, dateNeedsCheck,
 } from './ledger.ts';
 
@@ -170,5 +170,19 @@ assert.equal(dateNeedsCheck('05/09/2026'), 'ambiguous', 'readable, but possibly 
 assert.equal(dateNeedsCheck('garbage'), 'unreadable');
 assert.equal(dateNeedsCheck(''), 'unreadable');
 assert.equal(toISODate('05/09/2026'), '2026-09-05', 'the suggestion offered is the day-first (Indian) reading');
+
+// Two-column layout from F & F DECOR's billing software (real bill 5158):
+// labels first, values after. The pre-check used to find nothing here, so
+// every repeat of this vendor's bills cost an AI call and, if the AI missed
+// the number, had no exact-duplicate guard.
+{
+  const ff = 'GSTIN : 24CAIPP8738A1ZN F & F DECOR Original Rate HSN SR TAX INVOICE Item Name Pcs Invoice No Invoice Date : : 5158 26/02/2026 SURAT ASHVIN BHAI Transport : Bale No : L.R.No : L.R.Date : 26/02/2026';
+  assert.equal(quickExtractBillNumber(ff), '5158');
+  assert.equal(quickExtractBillNumber('Invoice No Invoice Date : : 26/02/2026'), null, 'a date is never taken as the bill number');
+  assert.equal(quickExtractBillNumber('Invoice No: INV-204 Date: 01/02/2026'), 'INV-204', 'ordinary layout unchanged');
+  const ffBills = [{ id: 'x', vendorId: 'v_ff', customerName: 'RILEX', amount: 380, date: '2026-02-26', billNumber: '5158', confidence: 'high' }];
+  const ffVendors = [{ id: 'v_ff', name: 'F & F DECOR', cutPercent: 8, color: '#000' }];
+  assert.equal(preCheckDuplicate(ff, ffBills, ffVendors)?.billNo, '5158', 'pre-check now catches a re-upload before the paid scan');
+}
 
 console.log('✓ ledger checks pass (commission, rate snapshots, parsing, vendor match, duplicates, periods, statements, imports)');
