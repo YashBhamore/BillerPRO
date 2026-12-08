@@ -20,7 +20,7 @@ const bills = [
   b({ id: '6', vendorId: 'v1', billNumber: '100', customerName: 'Before', amount: 99999, date: '2026-09-30', cutPercent: 10 }),
 ];
 const q4 = resolveRange('last_3_months', '2026-12-04');
-const opts = { generatedOn: '2026-12-04', preparedBy: 'Decor Co' };
+const opts = { now: new Date(2026, 11, 4, 12, 5), preparedBy: 'Decor Co' };
 
 // Text of each page, as a viewer extracts it.
 async function pagesOf(doc) {
@@ -36,6 +36,7 @@ async function pagesOf(doc) {
   return out;
 }
 const has = (items, s) => items.includes(s);
+const rowIn = (items, cells) => items.some((_, i) => cells.every((c, k) => items[i + k] === c));
 
 // ── one vendor ───────────────────────────────────────────────────────────────
 const one = buildStatement(bills, vendors, { vendorId: 'v1', ...q4 });
@@ -46,17 +47,17 @@ assert.equal(new TextDecoder().decode((await file.arrayBuffer()).slice(0, 5)), '
 
 const [p1, ...rest1] = await pagesOf(statementPdfDoc(one, opts));
 assert.equal(rest1.length, 0, 'three bills fit on one page');
-for (const s of ['DECOR CO', 'RELAX Commission Statement', 'Period: Oct to Dec 2026',
-  'Commission rate: varies by bill (10%, 12%)', 'Generated 04 Dec 2026', 'Commission due from RELAX', 'Rs 6,170',
-  '3 bills, Rs 61,500 billed', 'Page 1 of 1']) assert.ok(has(p1, s), `page shows "${s}"`);
+for (const s of ['Decor Co', 'Commission Statement', 'Vendor: RELAX', 'Duration: From 01 Oct 2026 to 31 Dec 2026',
+  'Commission rate: varies by bill (10%, 12%)', 'Generated on 04 Dec 2026 at 12:05 pm',
+  'Commission due from RELAX: Rs 6,170.00']) assert.ok(has(p1, s), `page shows "${s}"`);
+assert.ok(!p1.some(s => s.startsWith('Page ')), 'no "Page 1 of 1" on a one-page statement');
 
 // Every row in order, every column the vendor needs.
-const row = (cells) => { const i = p1.indexOf(cells[0]); return i >= 0 && cells.every((c, k) => p1[i + k] === c); };
-assert.ok(row(['Date', 'Bill No.', 'Customer', 'Bill Amount (Rs)', 'Cut %', 'Commission (Rs)']), 'header row');
-assert.ok(row(['01 Oct 2026', '101', 'Ramesh', '48,000', '10%', '4,800']), 'first bill');
-assert.ok(row(['30 Nov 2026', '102', 'Suresh', '12,500', '10%', '1,250']), 'second bill');
-assert.ok(row(['01 Dec 2026', '103', 'Raised', '1,000', '12%', '120']), 'each bill at its own saved rate');
-assert.ok(row(['TOTAL (3 bills)', '61,500', '6,170']), 'total row equals the app');
+assert.ok(rowIn(p1, ['Sl No.', 'Date', 'Bill No.', 'Customer', 'Bill Amount', 'Cut %', 'Commission']), 'header row');
+assert.ok(rowIn(p1, ['1', '01 Oct 2026', '101', 'Ramesh', 'Rs 48,000.00', '10%', 'Rs 4,800.00']), 'first bill');
+assert.ok(rowIn(p1, ['2', '30 Nov 2026', '102', 'Suresh', 'Rs 12,500.00', '10%', 'Rs 1,250.00']), 'second bill');
+assert.ok(rowIn(p1, ['3', '01 Dec 2026', '103', 'Raised', 'Rs 1,000.00', '12%', 'Rs 120.00']), 'each bill at its own saved rate');
+assert.ok(rowIn(p1, ['Total (3 bills)', 'Rs 61,500.00', 'Rs 6,170.00']), 'total row equals the app');
 for (const gone of ['Mahesh', 'Closed Shop', 'Before', '99,999']) assert.ok(!p1.some(s => s.includes(gone)), `must not contain ${gone}`);
 
 // ── all vendors: summary, then one page per vendor ──────────────────────────
@@ -64,20 +65,26 @@ const all = buildStatement(bills, vendors, { vendorId: 'all', ...q4 });
 const pages = await pagesOf(statementPdfDoc(all, opts));
 assert.equal(pages.length, 1 + all.byVendor.length, 'summary page + a page per vendor');
 const [sum, ...vendorPages] = pages;
-assert.ok(has(sum, 'Commission Summary, All Vendors') && has(sum, `Rs ${rs(all.totals.cut)}`));
-for (const g of all.byVendor) assert.ok(has(sum, g.vendorName), `summary lists ${g.vendorName}`);
+assert.ok(has(sum, 'Commission Summary, All Vendors') && has(sum, `Total commission due: Rs ${rs(all.totals.cut)}`));
+assert.ok(rowIn(sum, ['Sl No.', 'Vendor', 'Bills', 'Bill Amount', 'Commission', 'Rate']));
+all.byVendor.forEach((g, i) => assert.ok(rowIn(sum, [String(i + 1), g.vendorName, String(g.count), `Rs ${rs(g.amount)}`, `Rs ${rs(g.cut)}`]),
+  `summary row ${i + 1}: ${g.vendorName}`));
+assert.ok(rowIn(sum, ['Total', String(all.totals.count), `Rs ${rs(all.totals.amount)}`, `Rs ${rs(all.totals.cut)}`]));
 assert.ok(has(sum, 'varies'), 'RELAX changed rate mid-period');
 vendorPages.forEach((p, i) => {
   const g = all.byVendor[i];
-  assert.ok(has(p, `${g.vendorName} Commission Statement`) && has(p, `Commission due from ${g.vendorName}`));
-  for (const other of all.byVendor.filter(o => o !== g)) {
-    assert.ok(!has(p, `${other.vendorName} Commission Statement`), 'a vendor page never shows another vendor');
-  }
+  assert.ok(has(p, `Vendor: ${g.vendorName}`) && has(p, `Commission due from ${g.vendorName}: Rs ${rs(g.cut)}`));
+  assert.ok(has(p, `Page ${i + 2} of ${pages.length}`));
+  for (const other of all.byVendor.filter(o => o !== g)) assert.ok(!has(p, `Vendor: ${other.vendorName}`), 'a vendor page never shows another vendor');
 });
 assert.ok(has(vendorPages[all.byVendor.findIndex(g => g.vendorId === 'v2')], 'Mahesh'));
 assert.ok(!has(vendorPages[all.byVendor.findIndex(g => g.vendorId === 'v1')], 'Mahesh'));
-assert.ok(has(vendorPages[all.byVendor.findIndex(g => g.vendorId === 'gone')], 'Closed Shop Commission Statement'),
+assert.ok(has(vendorPages[all.byVendor.findIndex(g => g.vendorId === 'gone')], 'Vendor: Closed Shop'),
   'a deleted vendor with bills still gets its statement');
+
+// "All time" names the real first and last bill, not the year 2000.
+const ever = buildStatement(bills, vendors, { vendorId: 'v1', ...resolveRange('all', '2026-12-04') });
+assert.ok(has((await pagesOf(statementPdfDoc(ever, opts)))[0], 'Duration: All time (30 Sep 2026 to 01 Dec 2026)'));
 
 // ── a busy year: pages break, nothing lost or doubled ────────────────────────
 const many = Array.from({ length: 1203 }, (_, i) => b({
@@ -91,23 +98,27 @@ const allText = bigPages.flat();
 const billNos = allText.filter(s => /^B\d+$/.test(s));
 assert.equal(billNos.length, 1203, 'every bill printed exactly once');
 assert.equal(new Set(billNos).size, 1203);
+assert.ok(has(bigPages.at(-1), '1203'), 'Sl No. runs to the last bill');
 bigPages.forEach((p, i) => {
   assert.ok(has(p, `Page ${i + 1} of ${bigPages.length}`), `page ${i + 1} numbered`);
-  if (i > 0) assert.ok(has(p, 'Commission (Rs)'), 'column headings repeat on every page');
+  assert.ok(has(p, 'Generated on 04 Dec 2026 at 12:05 pm'), `page ${i + 1} dated`);
+  if (i > 0) assert.ok(has(p, 'Commission'), 'column headings repeat on every page');
 });
-assert.ok(has(bigPages.at(-1), `TOTAL (1203 bills)`) && has(bigPages.at(-1), rs(big.totals.cut)), 'total on the last page');
-assert.equal(allText.filter(s => s.startsWith('TOTAL')).length, 1, 'total printed once, not per page');
+assert.ok(has(bigPages.at(-1), 'Total (1203 bills)') && has(bigPages.at(-1), `Rs ${rs(big.totals.cut)}`), 'total on the last page');
+assert.equal(allText.filter(s => s.startsWith('Total')).length, 1, 'total printed once, not per page');
 
 // ── money and text the built-in font cannot draw ─────────────────────────────
-assert.equal(rs(100000), '1,00,000', 'Indian grouping');
-assert.equal(rs(1234.5), '1,234.50', 'paise kept when a bill has them');
+assert.equal(rs(100000), '1,00,000.00', 'Indian grouping, two decimals');
+assert.equal(rs(1234.5), '1,234.50');
 const odd = buildStatement([b({ id: 'o', vendorId: 'v1', billNumber: '7', customerName: 'Shah – ₹ Traders राम', amount: 1234.5, date: '2026-11-02', cutPercent: 10 })],
   vendors, { vendorId: 'v1', ...q4 });
 const [oddPage] = await pagesOf(statementPdfDoc(odd, opts));
 assert.ok(has(oddPage, "Shah - ? Traders ???"), 'unsupported characters become "?", never garbage glyphs');
-assert.ok(has(oddPage, '1,234.50') && has(oddPage, '123'), 'bill with paise; commission rounded as in the app');
+assert.ok(has(oddPage, 'Rs 1,234.50') && has(oddPage, 'Rs 123.00'), 'bill with paise; commission rounded as in the app');
 
-// ── empty period still produces a valid file (the sheet blocks it, but never crash) ──
+// ── no business name set: title still leads; empty period still a valid file ──
+const [bare] = await pagesOf(statementPdfDoc(one, { now: opts.now }));
+assert.equal(bare[0], 'Commission Statement');
 const none = buildStatement([], vendors, { vendorId: 'v1', ...q4 });
 assert.equal((await pagesOf(statementPdfDoc(none, opts))).length, 1);
 
