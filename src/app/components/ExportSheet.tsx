@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Portal } from './Portal';
-import { X, Share2, Download, CalendarDays, FileSpreadsheet } from 'lucide-react';
+import { X, Share2, Download, CalendarDays, FileSpreadsheet, FileText } from 'lucide-react';
 import { toast } from 'sonner';
 import { useApp } from '../store';
 import {
@@ -21,6 +21,13 @@ const PRESETS: { key: RangePreset; label: string }[] = [
 
 const inr = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
 
+// jsPDF is ~400 KB, so it is fetched when the sheet opens, not with the app.
+// By the time a period is picked it has arrived, and the file can still be
+// built synchronously inside the tap (see makeFile).
+type PdfModule = typeof import('../statementPdf');
+let pdfLoad: Promise<PdfModule> | null = null;
+const loadPdf = () => (pdfLoad ??= import('../statementPdf').catch(err => { pdfLoad = null; throw err; }));
+
 export interface ExportSheetProps {
   open: boolean;
   onClose: () => void;
@@ -38,6 +45,11 @@ export function ExportSheet({ open, onClose, initialVendorId, initialPreset, ini
   const [preset, setPreset] = useState<RangePreset>(initialPreset || 'this_month');
   const [from, setFrom] = useState(initialFrom || '');
   const [to, setTo] = useState(initialTo || '');
+  const [format, setFormat] = useState<'pdf' | 'xlsx'>('pdf');
+  const [pdf, setPdf] = useState<PdfModule | 'loading' | 'failed'>('loading');
+
+  const fetchPdf = () => { setPdf('loading'); loadPdf().then(setPdf, () => setPdf('failed')); };
+  useEffect(() => { if (open && typeof pdf !== 'object') fetchPdf(); }, [open]);
 
   // Re-seed whenever the sheet is opened from a different place (e.g. with
   // the filters currently applied in Analytics).
@@ -70,13 +82,22 @@ export function ExportSheet({ open, onClose, initialVendorId, initialPreset, ini
   }, [state.bills, state.vendors, vendorId, range]);
 
   const empty = !stmt || stmt.totals.count === 0;
+  const pdfReady = typeof pdf === 'object';
+  const blocked = empty || (format === 'pdf' && !pdfReady);
+  const kind = format === 'pdf' ? 'PDF' : 'Excel file';
   const scopeName = vendorId === 'all' ? 'all vendors' : (vendorOptions.find(v => v.id === vendorId)?.name || 'this vendor');
 
   // Built synchronously inside the tap: Android drops the share gesture if
   // anything is awaited before navigator.share.
   function makeFile() {
-    if (!stmt || empty) return null;
-    return statementFile(stmt, { preparedBy: state.user.businessName || state.user.name || undefined });
+    if (!stmt || blocked) return null;
+    const opts = { preparedBy: state.user.businessName || state.user.name || undefined };
+    try {
+      return format === 'pdf' && typeof pdf === 'object' ? pdf.statementPdfFile(stmt, opts) : statementFile(stmt, opts);
+    } catch {
+      toast.error('Could not create the statement');
+      return null;
+    }
   }
 
   function share() {
@@ -127,7 +148,7 @@ export function ExportSheet({ open, onClose, initialVendorId, initialPreset, ini
               <div style={{ width: 40, height: 4, borderRadius: 9999, background: 'var(--border)', margin: '0 auto 16px' }} />
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <FileSpreadsheet style={{ width: 20, height: 20, color: '#5C9A6F' }} />
+                  <FileText style={{ width: 20, height: 20, color: '#5C9A6F' }} />
                   <h3 style={{ fontSize: 19, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>Create statement</h3>
                 </div>
                 <button onClick={onClose} aria-label="Close" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 4 }}>
@@ -211,23 +232,49 @@ export function ExportSheet({ open, onClose, initialVendorId, initialPreset, ini
                 </div>
               )}
 
-              <button onClick={share} disabled={empty}
+              {/* Format: PDF for sending (opens on any phone, can't be edited), Excel for working with the numbers */}
+              <p style={label}>FORMAT</p>
+              <div role="radiogroup" aria-label="File format"
+                style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4, padding: 4, borderRadius: 13, background: 'var(--bg-secondary)', marginBottom: 6 }}>
+                {([['pdf', 'PDF', FileText], ['xlsx', 'Excel', FileSpreadsheet]] as const).map(([key, name, Icon]) => {
+                  const on = format === key;
+                  return (
+                    <button key={key} role="radio" aria-checked={on} onClick={() => setFormat(key)}
+                      style={{
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '9px 0',
+                        borderRadius: 10, border: 'none', cursor: 'pointer', fontSize: 14, fontWeight: 650,
+                        background: on ? 'var(--bg-card)' : 'transparent', color: on ? 'var(--text-primary)' : 'var(--text-muted)',
+                        boxShadow: on ? '0 1px 3px rgba(26,24,22,0.10)' : 'none',
+                      }}>
+                      <Icon style={{ width: 15, height: 15, color: on ? (key === 'pdf' ? '#C45C4A' : '#5C9A6F') : 'currentColor' }} /> {name}
+                    </button>
+                  );
+                })}
+              </div>
+              <p style={{ fontSize: 12, color: format === 'pdf' && pdf === 'failed' ? '#C45C4A' : 'var(--text-muted)', margin: '0 0 14px', minHeight: 16 }}>
+                {format === 'xlsx' ? 'For working with the numbers in Excel or Sheets.'
+                  : pdf === 'failed' ? <>PDF needs internet the first time. <button onClick={fetchPdf} style={{ background: 'none', border: 'none', padding: 0, color: 'inherit', fontSize: 12, fontWeight: 700, textDecoration: 'underline', cursor: 'pointer' }}>Try again</button></>
+                  : pdf === 'loading' ? 'Getting PDF ready…'
+                  : 'Opens on any phone. Not editable like Excel.'}
+              </p>
+
+              <button onClick={share} disabled={blocked}
                 style={{
                   width: '100%', padding: '15px 0', borderRadius: 14, border: 'none', fontSize: 16, fontWeight: 700,
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
-                  cursor: empty ? 'not-allowed' : 'pointer', color: '#fff',
-                  background: empty ? '#C4BFB6' : 'linear-gradient(135deg, #5C9A6F, #4A8A5D)',
+                  cursor: blocked ? 'not-allowed' : 'pointer', color: '#fff',
+                  background: blocked ? '#C4BFB6' : 'linear-gradient(135deg, #5C9A6F, #4A8A5D)',
                 }}>
-                <Share2 style={{ width: 17, height: 17 }} /> Share statement
+                <Share2 style={{ width: 17, height: 17 }} /> Share {format === 'pdf' ? 'PDF' : 'Excel'}
               </button>
-              <button onClick={download} disabled={empty}
+              <button onClick={download} disabled={blocked}
                 style={{
                   width: '100%', marginTop: 8, padding: '12px 0', borderRadius: 13, fontSize: 14, fontWeight: 600,
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7,
                   background: 'transparent', border: '1px solid var(--border)',
-                  color: empty ? '#C4BFB6' : 'var(--text-secondary)', cursor: empty ? 'not-allowed' : 'pointer',
+                  color: blocked ? '#C4BFB6' : 'var(--text-secondary)', cursor: blocked ? 'not-allowed' : 'pointer',
                 }}>
-                <Download style={{ width: 15, height: 15 }} /> Download Excel file
+                <Download style={{ width: 15, height: 15 }} /> Download {kind}
               </button>
             </motion.div>
           </div>

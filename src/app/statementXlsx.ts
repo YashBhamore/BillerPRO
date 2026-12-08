@@ -19,8 +19,8 @@ function applyNumberFormats(ws: XLSX.WorkSheet) {
   return ws;
 }
 
-const pct = (n: number) => `${Number.isInteger(n) ? n : Number(n.toFixed(2))}%`;
-const rateLine = (rates: number[]) =>
+export const pct = (n: number) => `${Number.isInteger(n) ? n : Number(n.toFixed(2))}%`;
+export const rateLine = (rates: number[]) =>
   rates.length <= 1 ? `Commission rate: ${pct(rates[0] ?? 0)}`
     : `Commission rate: varies by bill (${[...rates].sort((a, b) => a - b).map(pct).join(', ')})`;
 
@@ -109,12 +109,12 @@ export function statementWorkbook(stmt: Statement, opts: { generatedOn?: string;
 
 // ASCII only, no spaces, dates sortable — safe for every filesystem and for
 // WhatsApp, which shows the name to the person receiving it.
-export function statementFileName(stmt: Statement): string {
+export function statementFileName(stmt: Statement, ext: 'xlsx' | 'pdf' = 'xlsx'): string {
   const who = stmt.vendorId === 'all' ? 'All_vendors'
     : (stmt.vendorName.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'Vendor');
   const from = stmt.lines.length && stmt.from === '2000-01-01' ? stmt.lines[0].date : stmt.from;
   const to = stmt.lines.length && stmt.to === '2100-12-31' ? stmt.lines[stmt.lines.length - 1].date : stmt.to;
-  return `Statement_${who}_${from}_to_${to}.xlsx`;
+  return `Statement_${who}_${from}_to_${to}.${ext}`;
 }
 
 export function statementFile(stmt: Statement, opts: { generatedOn?: string; preparedBy?: string } = {}): File {
