@@ -11,7 +11,7 @@
 import { jsPDF } from 'jspdf';
 import { autoTable, type CellHookData } from 'jspdf-autotable';
 import { formatBillDate, todayISO, type Statement, type StatementLine, type VendorTotal } from './ledger.ts';
-import { pct, rateLine, statementFileName } from './statementXlsx.ts';
+import { rateLine, statementFileName } from './statementXlsx.ts';
 
 // ponytail: jsPDF's built-in Helvetica covers Latin-1 only (no rupee sign, no
 // Devanagari), so anything else prints as "?". Embedding a font would cover the
@@ -91,11 +91,11 @@ function vendorSection(doc: jsPDF, g: VendorTotal, lines: StatementLine[], stmt:
   autoTable(doc, {
     ...table,
     startY: y,
-    head: [['Sl No.', 'Date', 'Bill No.', 'Customer', 'Bill Amount', 'Cut %', 'Commission']],
+    head: [['Sl No.', 'Date', 'Bill No.', 'Customer', 'Bill Amount', 'Commission']],
     body: lines.map((l, i) => [String(i + 1), formatBillDate(l.date), safe(l.billNumber), safe(l.customer),
-      `Rs ${rs(l.amount)}`, pct(l.cutPercent), `Rs ${rs(l.cut)}`]),
-    foot: [['', '', '', `Total (${plural(g.count)})`, `Rs ${rs(g.amount)}`, '', `Rs ${rs(g.cut)}`]],
-    columnStyles: { 0: { cellWidth: 34 }, 1: { cellWidth: 62 }, 2: { cellWidth: 50 }, 4: { cellWidth: 84 }, 5: { cellWidth: 38 }, 6: { cellWidth: 76 } },
+      `Rs ${rs(l.amount)}`, `Rs ${rs(l.cut)}`]),
+    foot: [['', '', '', `Total (${plural(g.count)})`, `Rs ${rs(g.amount)}`, `Rs ${rs(g.cut)}`]],
+    columnStyles: { 0: { cellWidth: 34 }, 1: { cellWidth: 62 }, 2: { cellWidth: 50 }, 4: { cellWidth: 88 }, 5: { cellWidth: 80 } },
     didParseCell: rightFrom(4),
   });
   dueLine(doc, `Commission due from ${g.vendorName}: Rs ${rs(g.cut)}`);
@@ -106,11 +106,10 @@ function summarySection(doc: jsPDF, stmt: Statement, o: Opts) {
   autoTable(doc, {
     ...table,
     startY: y,
-    head: [['Sl No.', 'Vendor', 'Bills', 'Bill Amount', 'Commission', 'Rate']],
-    body: stmt.byVendor.map((g, i) => [String(i + 1), safe(g.vendorName), String(g.count), `Rs ${rs(g.amount)}`, `Rs ${rs(g.cut)}`,
-      g.rates.length > 1 ? 'varies' : pct(g.rates[0] ?? 0)]),
-    foot: [['', 'Total', String(stmt.totals.count), `Rs ${rs(stmt.totals.amount)}`, `Rs ${rs(stmt.totals.cut)}`, '']],
-    columnStyles: { 0: { cellWidth: 34 }, 2: { cellWidth: 40 }, 3: { cellWidth: 96 }, 4: { cellWidth: 90 }, 5: { cellWidth: 50 } },
+    head: [['Sl No.', 'Vendor', 'Bills', 'Bill Amount', 'Commission']],
+    body: stmt.byVendor.map((g, i) => [String(i + 1), safe(g.vendorName), String(g.count), `Rs ${rs(g.amount)}`, `Rs ${rs(g.cut)}`]),
+    foot: [['', 'Total', String(stmt.totals.count), `Rs ${rs(stmt.totals.amount)}`, `Rs ${rs(stmt.totals.cut)}`]],
+    columnStyles: { 0: { cellWidth: 34 }, 2: { cellWidth: 40 }, 3: { cellWidth: 100 }, 4: { cellWidth: 100 } },
     didParseCell: rightFrom(2),
   });
   dueLine(doc, `Total commission due: Rs ${rs(stmt.totals.cut)}`);

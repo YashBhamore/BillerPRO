@@ -36,15 +36,16 @@ assert.ok(flat1.includes('Commission rate: varies by bill (10%, 12%)'), 'a mid-p
 for (const gone of ['Mahesh', 'Closed Shop', 'Before', '99999']) assert.ok(!flat1.includes(gone), `must not contain ${gone}`);
 
 const head = r1.findIndex(r => r[0] === 'Date');
-assert.deepEqual(r1[head], ['Date', 'Bill No.', 'Customer', 'Bill Amount (₹)', 'Cut %', 'Commission (₹)']);
-assert.deepEqual(r1[head + 1], ['01 Oct 2026', '101', 'Ramesh', 48000, '10%', 4800], 'every column the vendor needs, in order');
-assert.deepEqual(r1[head + 3], ['01 Dec 2026', '103', 'Raised', 1000, '12%', 120], 'each bill at its own saved rate');
+assert.deepEqual(r1[head], ['Date', 'Bill No.', 'Customer', 'Bill Amount (₹)', 'Commission (₹)'], 'no Cut % column: vendors know their rate');
+assert.deepEqual(r1[head + 1], ['01 Oct 2026', '101', 'Ramesh', 48000, 4800], 'every column the vendor needs, in order');
+assert.deepEqual(r1[head + 3], ['01 Dec 2026', '103', 'Raised', 1000, 120], 'each bill at its own saved rate');
+assert.ok(!flat1.includes('Cut %') && !flat1.includes('"10%"'), 'no per-bill percentage anywhere in the sheet');
 
 const total = r1.find(r => typeof r[2] === 'string' && r[2].startsWith('TOTAL'));
-assert.deepEqual([total[2], total[3], total[5]], ['TOTAL (3 bills)', 61500, 6170]);
+assert.deepEqual([total[2], total[3], total[4]], ['TOTAL (3 bills)', 61500, 6170]);
 const due = r1.find(r => typeof r[2] === 'string' && r[2].startsWith('Commission due from'));
-assert.equal(due[5], 6170, 'the payable line equals the total commission');
-assert.equal(due[5], one.totals.cut, 'and equals what the app shows');
+assert.equal(due[4], 6170, 'the payable line equals the total commission');
+assert.equal(due[4], one.totals.cut, 'and equals what the app shows');
 assert.equal(typeof total[3], 'number', 'money survives as a real number, so SUM works');
 
 // ── all vendors ──────────────────────────────────────────────────────────────
@@ -54,7 +55,9 @@ assert.deepEqual(wbA.SheetNames, ['Summary', 'All Bills', 'RELAX', 'F & F - Deco
   'summary, every bill, then one forwardable page per vendor (illegal "/" replaced)');
 const sum = rowsOf(wbA, 'Summary');
 const sTotal = sum.find(r => r[0] === 'TOTAL');
-assert.deepEqual(sTotal.slice(0, 4), ['TOTAL', 5, 83500, 6170 + 2500 + 100]);
+assert.deepEqual(sTotal, ['TOTAL', 5, 83500, 6170 + 2500 + 100]);
+assert.deepEqual(sum.find(r => r[0] === 'Vendor'), ['Vendor', 'Bills', 'Bill Amount (₹)', 'Commission (₹)'], 'no Rate column');
+assert.deepEqual(rowsOf(wbA, 'All Bills').find(r => r[0] === 'Date'), ['Date', 'Bill No.', 'Customer', 'Vendor', 'Bill Amount (₹)', 'Commission (₹)']);
 const vendorRows = sum.filter(r => ['RELAX', 'F & F / Decor', 'Closed Shop'].includes(r[0]));
 assert.equal(vendorRows.reduce((s, r) => s + r[3], 0), sTotal[3], 'vendor subtotals add up to the total');
 assert.ok(JSON.stringify(rowsOf(wbA, 'Closed Shop')).includes('Commission due from Closed Shop'),

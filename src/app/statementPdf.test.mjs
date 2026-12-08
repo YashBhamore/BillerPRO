@@ -53,10 +53,11 @@ for (const s of ['Decor Co', 'Commission Statement', 'Vendor: RELAX', 'Duration:
 assert.ok(!p1.some(s => s.startsWith('Page ')), 'no "Page 1 of 1" on a one-page statement');
 
 // Every row in order, every column the vendor needs.
-assert.ok(rowIn(p1, ['Sl No.', 'Date', 'Bill No.', 'Customer', 'Bill Amount', 'Cut %', 'Commission']), 'header row');
-assert.ok(rowIn(p1, ['1', '01 Oct 2026', '101', 'Ramesh', 'Rs 48,000.00', '10%', 'Rs 4,800.00']), 'first bill');
-assert.ok(rowIn(p1, ['2', '30 Nov 2026', '102', 'Suresh', 'Rs 12,500.00', '10%', 'Rs 1,250.00']), 'second bill');
-assert.ok(rowIn(p1, ['3', '01 Dec 2026', '103', 'Raised', 'Rs 1,000.00', '12%', 'Rs 120.00']), 'each bill at its own saved rate');
+assert.ok(rowIn(p1, ['Sl No.', 'Date', 'Bill No.', 'Customer', 'Bill Amount', 'Commission']), 'header row, no Cut % column');
+assert.ok(rowIn(p1, ['1', '01 Oct 2026', '101', 'Ramesh', 'Rs 48,000.00', 'Rs 4,800.00']), 'first bill');
+assert.ok(rowIn(p1, ['2', '30 Nov 2026', '102', 'Suresh', 'Rs 12,500.00', 'Rs 1,250.00']), 'second bill');
+assert.ok(rowIn(p1, ['3', '01 Dec 2026', '103', 'Raised', 'Rs 1,000.00', 'Rs 120.00']), 'each bill at its own saved rate');
+assert.ok(!p1.some(s => /^\d+(\.\d+)?%$/.test(s) || s === 'Cut %'), 'no per-bill percentage cells');
 assert.ok(rowIn(p1, ['Total (3 bills)', 'Rs 61,500.00', 'Rs 6,170.00']), 'total row equals the app');
 for (const gone of ['Mahesh', 'Closed Shop', 'Before', '99,999']) assert.ok(!p1.some(s => s.includes(gone)), `must not contain ${gone}`);
 
@@ -66,11 +67,11 @@ const pages = await pagesOf(statementPdfDoc(all, opts));
 assert.equal(pages.length, 1 + all.byVendor.length, 'summary page + a page per vendor');
 const [sum, ...vendorPages] = pages;
 assert.ok(has(sum, 'Commission Summary, All Vendors') && has(sum, `Total commission due: Rs ${rs(all.totals.cut)}`));
-assert.ok(rowIn(sum, ['Sl No.', 'Vendor', 'Bills', 'Bill Amount', 'Commission', 'Rate']));
+assert.ok(rowIn(sum, ['Sl No.', 'Vendor', 'Bills', 'Bill Amount', 'Commission']));
+assert.ok(!has(sum, 'Rate') && !has(sum, 'varies'), 'no Rate column in the summary');
 all.byVendor.forEach((g, i) => assert.ok(rowIn(sum, [String(i + 1), g.vendorName, String(g.count), `Rs ${rs(g.amount)}`, `Rs ${rs(g.cut)}`]),
   `summary row ${i + 1}: ${g.vendorName}`));
 assert.ok(rowIn(sum, ['Total', String(all.totals.count), `Rs ${rs(all.totals.amount)}`, `Rs ${rs(all.totals.cut)}`]));
-assert.ok(has(sum, 'varies'), 'RELAX changed rate mid-period');
 vendorPages.forEach((p, i) => {
   const g = all.byVendor[i];
   assert.ok(has(p, `Vendor: ${g.vendorName}`) && has(p, `Commission due from ${g.vendorName}: Rs ${rs(g.cut)}`));

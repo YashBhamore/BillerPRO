@@ -19,7 +19,7 @@ function applyNumberFormats(ws: XLSX.WorkSheet) {
   return ws;
 }
 
-export const pct = (n: number) => `${Number.isInteger(n) ? n : Number(n.toFixed(2))}%`;
+const pct = (n: number) => `${Number.isInteger(n) ? n : Number(n.toFixed(2))}%`;
 export const rateLine = (rates: number[]) =>
   rates.length <= 1 ? `Commission rate: ${pct(rates[0] ?? 0)}`
     : `Commission rate: varies by bill (${[...rates].sort((a, b) => a - b).map(pct).join(', ')})`;
@@ -58,14 +58,14 @@ function header(title: string, stmt: Statement, generatedOn: string, preparedBy?
 function vendorSheet(group: VendorTotal, lines: StatementLine[], stmt: Statement, generatedOn: string, preparedBy?: string) {
   const rows: any[][] = [
     ...header(`${group.vendorName} Commission Statement`, stmt, generatedOn, preparedBy, [rateLine(group.rates)]),
-    ['Date', 'Bill No.', 'Customer', 'Bill Amount (₹)', 'Cut %', 'Commission (₹)'],
-    ...lines.map(l => [formatBillDate(l.date), l.billNumber || '', l.customer || '', l.amount, pct(l.cutPercent), l.cut]),
+    ['Date', 'Bill No.', 'Customer', 'Bill Amount (₹)', 'Commission (₹)'],
+    ...lines.map(l => [formatBillDate(l.date), l.billNumber || '', l.customer || '', l.amount, l.cut]),
     [],
-    ['', '', `TOTAL (${group.count} bill${group.count === 1 ? '' : 's'})`, group.amount, '', group.cut],
+    ['', '', `TOTAL (${group.count} bill${group.count === 1 ? '' : 's'})`, group.amount, group.cut],
     [],
-    ['', '', `Commission due from ${group.vendorName}`, '', '', group.cut],
+    ['', '', `Commission due from ${group.vendorName}`, '', group.cut],
   ];
-  return sheet(rows, [13, 12, 28, 16, 8, 16]);
+  return sheet(rows, [13, 12, 28, 16, 16]);
 }
 
 export function statementWorkbook(stmt: Statement, opts: { generatedOn?: string; preparedBy?: string } = {}): XLSX.WorkBook {
@@ -84,21 +84,21 @@ export function statementWorkbook(stmt: Statement, opts: { generatedOn?: string;
   // so any single vendor's page can be forwarded on its own.
   const summary: any[][] = [
     ...header('Commission Summary, All Vendors', stmt, generatedOn, opts.preparedBy),
-    ['Vendor', 'Bills', 'Bill Amount (₹)', 'Commission (₹)', 'Rate'],
-    ...stmt.byVendor.map(g => [g.vendorName, g.count, g.amount, g.cut, g.rates.length > 1 ? 'varies' : pct(g.rates[0] ?? 0)]),
+    ['Vendor', 'Bills', 'Bill Amount (₹)', 'Commission (₹)'],
+    ...stmt.byVendor.map(g => [g.vendorName, g.count, g.amount, g.cut]),
     [],
-    ['TOTAL', stmt.totals.count, stmt.totals.amount, stmt.totals.cut, ''],
+    ['TOTAL', stmt.totals.count, stmt.totals.amount, stmt.totals.cut],
   ];
-  XLSX.utils.book_append_sheet(wb, sheet(summary, [28, 8, 16, 16, 10]), uniqueSheetName('Summary', taken));
+  XLSX.utils.book_append_sheet(wb, sheet(summary, [28, 8, 16, 16]), uniqueSheetName('Summary', taken));
 
   const every: any[][] = [
     ...header('All Bills', stmt, generatedOn, opts.preparedBy),
-    ['Date', 'Bill No.', 'Customer', 'Vendor', 'Bill Amount (₹)', 'Cut %', 'Commission (₹)'],
-    ...stmt.lines.map(l => [formatBillDate(l.date), l.billNumber || '', l.customer || '', l.vendorName, l.amount, pct(l.cutPercent), l.cut]),
+    ['Date', 'Bill No.', 'Customer', 'Vendor', 'Bill Amount (₹)', 'Commission (₹)'],
+    ...stmt.lines.map(l => [formatBillDate(l.date), l.billNumber || '', l.customer || '', l.vendorName, l.amount, l.cut]),
     [],
-    ['', '', '', `TOTAL (${stmt.totals.count})`, stmt.totals.amount, '', stmt.totals.cut],
+    ['', '', '', `TOTAL (${stmt.totals.count})`, stmt.totals.amount, stmt.totals.cut],
   ];
-  XLSX.utils.book_append_sheet(wb, sheet(every, [13, 12, 26, 20, 16, 8, 16]), uniqueSheetName('All Bills', taken));
+  XLSX.utils.book_append_sheet(wb, sheet(every, [13, 12, 26, 20, 16, 16]), uniqueSheetName('All Bills', taken));
 
   for (const g of stmt.byVendor) {
     const lines = stmt.lines.filter(l => l.vendorId === g.vendorId);
